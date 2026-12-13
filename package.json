@@ -1,0 +1,25 @@
+{
+  "name": "ceniza-en-el-valle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ceniza en el Valle — Soulsvania 2D side-scroller mobile-first",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:portable": "tsc --noEmit && vite build --config vite.portable.config.ts && node -e \"const fs=require('fs'); fs.copyFileSync('dist-portable/index.html','beneath-waraira-iphone.html'); fs.copyFileSync('dist-portable/index.html','ceniza-en-el-valle-iphone.html')\"",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "^3.87.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^3.0.4"
+  }
+}

@@ -1,0 +1,1157 @@
+import Phaser from 'phaser';
+import { COMBAT_CONSTANTS, PHYSICS } from '../config/physicsConstants';
+import { gameEvents } from '../core/EventBus';
+import type { BossStateId, Direction, LevelEnemySpawnDef, Rect } from '../core/Types';
+import { HollowedFSM, type HollowedStepContext } from '../fsm/HollowedFSM';
+import { RiverFaunaFSM, type RiverFaunaStepContext } from '../fsm/RiverFaunaFSM';
+import { PALETTE_INT, RENDER_DEPTHS } from '../rendering/Palette';
+import { ANIM_KEYS, TEXTURE_KEYS } from '../rendering/PixelTextureFactory';
+import type { CombatTargetEnemy, IncomingEnemyAttack } from '../systems/CombatSystem';
+import type { LampLightSystem } from '../systems/LampLightSystem';
+import type { EnemyArchetypeSpec } from './GameServices';
+import type { PhysicsWorld } from './PhysicsWorld';
+
+export interface PlayerSnapshotForAI {
+  x: number;
+  y: number;
+  facing: Direction;
+  alive: boolean;
+  crouching: boolean;
+  inShallowWater: boolean;
+  inWaterOrLowScaffold: boolean;
+}
+
+/**
+ * Hollowed (Vaciado) runtime entity tying HollowedFSM to Phaser sprite & AABB physics.
+ */
+export class HollowedActor {
+  public readonly id: string;
+  public readonly spawn: LevelEnemySpawnDef;
+  public readonly spec: EnemyArchetypeSpec;
+  public readonly sprite: Phaser.GameObjects.Sprite;
+  public fsm: HollowedFSM;
+
+  public x: number;
+  public y: number;
+  public vx = 0;
+  public vy = 0;
+  public hp: number;
+  public maxHp: number;
+  public poise: number;
+  public poiseMax: number;
+  public alive = true;
+  public hurtFlashMs = 0;
+
+  private readonly patrolMinPx: number;
+  private readonly patrolMaxPx: number;
+  private readonly spawnX: number;
+  private readonly spawnY: number;
+  private lastAnimKey = '';
+  private lastCtx: HollowedStepContext | null = null;
+
+  constructor(
+    scene: Phaser.Scene,
+    spawn: LevelEnemySpawnDef,
+    spec: EnemyArchetypeSpec,
+    tileSize: number
+  ) {
+    this.id = spawn.id;
+    this.spawn = spawn;
+    this.spec = spec;
+    this.spawnX = (spawn.x + 0.5) * tileSize;
+    this.spawnY = (spawn.y + 1) * tileSize;
+    this.patrolMinPx = spawn.patrolMinX * tileSize;
+    this.patrolMaxPx = (spawn.patrolMaxX + 1) * tileSize;
+
+    this.x = this.spawnX;
+    this.y = this.spawnY;
+    this.hp = spec.hp;
+    this.maxHp = spec.hp;
+    this.poise = spec.poiseMax;
+    this.poiseMax = spec.poiseMax;
+
+    this.fsm = new HollowedFSM(
+      {
+        id: spawn.id,
+        patrolSpeedPx: spec.patrolSpeedPx,
+        chaseSpeedPx: spec.chaseSpeedPx ?? 64,
+        attackRangePx: spec.attackRangePx ?? 26,
+        leashRangePx: spec.leashRangePx ?? 220,
+        telegraphFrames: spec.telegraphFrames ?? 24,
+        attackActiveFrames: spec.attackActiveFrames ?? 6,
+        attackRecoveryFrames: spec.attackRecoveryFrames ?? 22,
+        damage: spec.damage,
+        poiseDamage: spec.poiseDamage,
+        parryable: spec.parryable,
+        parryStaggerFrames: spec.parryStaggerFrames ?? COMBAT_CONSTANTS.PARRY_STAGGER_DURATION_FRAMES,
+        poiseBreakStaggerFrames: spec.poiseBreakStaggerFrames ?? 36
+      },
+      -1
+    );
+
+    this.sprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.HOLLOWED_SHEET, 0)
+      .setOrigin(0.5, 1)
+      .setDepth(RENDER_DEPTHS.ENEMIES);
+
+    if (spawn.type === 'hollowed_crawler') {
+      this.sprite.setScale(1, 0.78);
+    }
+  }
+
+  public getHurtbox(): Rect {
+    const { w, h } = this.spec.hurtbox;
+    return { x: this.x - w * 0.5, y: this.y - h, w, h };
+  }
+
+  public toCombatTarget(): CombatTargetEnemy {
+    return {
+      id: this.id,
+      hurtbox: this.getHurtbox(),
+      hp: this.hp,
+      poise: this.poise,
+      poiseMax: this.poiseMax,
+      isParriedStaggered: this.fsm.isOpenForRiposte(),
+      onParryStaggered: (frames) => {
+        if (this.lastCtx) {
+          this.fsm.enterParryStagger(this.lastCtx, frames);
+        }
+      },
+      onPoiseBroken: () => {
+        if (this.lastCtx) {
+          this.fsm.enterPoiseStagger(this.lastCtx);
+        }
+      }
+    };
+  }
+
+  public applyHitResult(hpAfter: number, poiseAfter: number, knockbackVx: number, killed: boolean): void {
+    this.hp = hpAfter;
+    this.poise = poiseAfter;
+    this.vx = knockbackVx;
+    this.hurtFlashMs = 120;
+    if (killed && this.alive) {
+      this.alive = false;
+      if (this.lastCtx) {
+        this.fsm.kill(this.lastCtx);
+      }
+    }
+  }
+
+  public onParried(staggerFrames: number): void {
+    if (this.lastCtx) {
+      this.fsm.enterParryStagger(this.lastCtx, staggerFrames);
+    }
+    this.vx = -this.fsm.getFacing() * 75;
+    this.hurtFlashMs = 140;
+  }
+
+  public update(
+    dtSec: number,
+    world: PhysicsWorld,
+    player: PlayerSnapshotForAI,
+    lamp: LampLightSystem
+  ): IncomingEnemyAttack | null {
+    const dtMs = dtSec * 1000;
+    if (this.hurtFlashMs > 0) {
+      this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+    }
+
+    const ctx: HollowedStepContext = {
+      enemyX: this.x,
+      enemyY: this.y - 16,
+      patrolMinX: this.patrolMinPx,
+      patrolMaxX: this.patrolMaxPx,
+      playerX: player.x,
+      playerY: player.y - 14,
+      playerAlive: player.alive,
+      playerCrouching: player.crouching,
+      playerInShallowWater: player.inShallowWater,
+      hasLineOfSight: world.hasLineOfSight(this.x, this.y - 16, player.x, player.y - 14),
+      lampSystem: lamp,
+      dtMs
+    };
+    this.lastCtx = ctx;
+
+    const out = this.fsm.step(ctx);
+
+    if (out.justAlerted) {
+      gameEvents.emit('enemy:alerted', { enemyId: this.id, x: this.x, y: this.y - 18 });
+    }
+
+    if (this.alive) {
+      // Blend knockback decay with FSM desired velocity
+      if (Math.abs(this.vx - out.desiredVelocityX) > 4) {
+        const decel = COMBAT_CONSTANTS.KNOCKBACK_DECAY_PX * dtSec;
+        if (this.vx > out.desiredVelocityX) {
+          this.vx = Math.max(out.desiredVelocityX, this.vx - decel);
+        } else {
+          this.vx = Math.min(out.desiredVelocityX, this.vx + decel);
+        }
+      } else {
+        this.vx = out.desiredVelocityX;
+      }
+
+      // Prevent walking off deep water ledges
+      if (Math.abs(this.vx) > 2) {
+        const probeX = this.x + Math.sign(this.vx) * 10;
+        if (!world.hasGroundAhead(probeX, this.y)) {
+          this.vx = 0;
+        }
+      }
+
+      this.vy = Math.min(PHYSICS.MAX_FALL_SPEED_PX, this.vy + PHYSICS.GRAVITY_FALL_PX * dtSec);
+      const moved = world.moveBody({
+        x: this.x,
+        y: this.y,
+        vx: this.vx,
+        vy: this.vy,
+        w: this.spec.hurtbox.w,
+        h: this.spec.hurtbox.h,
+        dtSec
+      });
+      this.x = moved.x;
+      this.y = moved.y;
+      this.vx = moved.vx;
+      this.vy = moved.vy;
+    }
+
+    this.syncVisuals(out.canonicalState, out.facing, out.parriedOpenForRiposte);
+
+    if (!this.alive || !out.attackActive) {
+      return null;
+    }
+
+    const reach = this.spec.attackRangePx ?? 26;
+    const hitbox: Rect = {
+      x: out.facing === 1 ? this.x : this.x - reach,
+      y: this.y - 26,
+      w: reach,
+      h: 22
+    };
+
+    return {
+      attackerId: this.id,
+      swingId: out.attackSwingId,
+      hitbox,
+      originX: this.x,
+      damage: this.spec.damage,
+      poiseDamage: this.spec.poiseDamage,
+      parryable: this.spec.parryable
+    };
+  }
+
+  public respawn(): void {
+    this.x = this.spawnX;
+    this.y = this.spawnY;
+    this.vx = 0;
+    this.vy = 0;
+    this.hp = this.maxHp;
+    this.poise = this.poiseMax;
+    this.alive = true;
+    this.hurtFlashMs = 0;
+    this.lastAnimKey = '';
+    this.fsm = new HollowedFSM(this.fsm.getConfig(), -1);
+    this.sprite.setAlpha(1).clearTint().setVisible(true);
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+  }
+
+  public destroy(): void {
+    this.sprite.destroy();
+  }
+
+  private syncVisuals(state: string, facing: Direction, parriedOpen: boolean): void {
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+    this.sprite.setFlipX(facing === -1);
+
+    let animKey: string = ANIM_KEYS.HOLLOWED_TRANCE;
+    switch (state) {
+      case 'Chase':
+      case 'Alert':
+        animKey = ANIM_KEYS.HOLLOWED_WALK;
+        break;
+      case 'Telegraph':
+        animKey = ANIM_KEYS.HOLLOWED_TELEGRAPH;
+        break;
+      case 'Attack':
+        animKey = ANIM_KEYS.HOLLOWED_ATTACK;
+        break;
+      case 'Staggered':
+        animKey = ANIM_KEYS.HOLLOWED_STAGGERED;
+        break;
+      case 'Dead':
+        animKey = ANIM_KEYS.HOLLOWED_DEAD;
+        break;
+      default:
+        animKey = ANIM_KEYS.HOLLOWED_TRANCE;
+    }
+
+    if (animKey !== this.lastAnimKey) {
+      this.lastAnimKey = animKey;
+      this.sprite.play(animKey, true);
+    }
+
+    if (this.hurtFlashMs > 0) {
+      this.sprite.setTintFill(PALETTE_INT.SPARK_CORE);
+    } else if (parriedOpen) {
+      this.sprite.setTint(PALETTE_INT.FIRE_GOLD);
+    } else if (state === 'Telegraph') {
+      this.sprite.setTint(PALETTE_INT.BONE_PALE);
+    } else {
+      this.sprite.clearTint();
+    }
+
+    this.sprite.setAlpha(this.alive ? 1 : 0.45);
+  }
+}
+
+/**
+ * River Fauna (Baba / Pale Caiman) swimming inside cross-section deep water volumes.
+ */
+export class RiverFaunaActor {
+  public readonly id: string;
+  public readonly spawn: LevelEnemySpawnDef;
+  public readonly spec: EnemyArchetypeSpec;
+  public readonly sprite: Phaser.GameObjects.Sprite;
+  public fsm: RiverFaunaFSM;
+
+  public x: number;
+  public y: number;
+  public hp: number;
+  public maxHp: number;
+  public poise: number;
+  public poiseMax: number;
+  public alive = true;
+  public hurtFlashMs = 0;
+
+  private readonly patrolMinPx: number;
+  private readonly patrolMaxPx: number;
+  private readonly waterSurfaceY: number;
+  private readonly patrolDepthY: number;
+  private readonly spawnX: number;
+  private readonly spawnY: number;
+  private lastAnimKey = '';
+
+  constructor(
+    scene: Phaser.Scene,
+    spawn: LevelEnemySpawnDef,
+    spec: EnemyArchetypeSpec,
+    tileSize: number,
+    waterSurfaceY: number
+  ) {
+    this.id = spawn.id;
+    this.spawn = spawn;
+    this.spec = spec;
+    this.spawnX = (spawn.x + 0.5) * tileSize;
+    this.spawnY = (spawn.y + 0.5) * tileSize;
+    this.patrolMinPx = spawn.patrolMinX * tileSize;
+    this.patrolMaxPx = (spawn.patrolMaxX + 1) * tileSize;
+    this.waterSurfaceY = waterSurfaceY;
+    this.patrolDepthY = Math.max(waterSurfaceY + 26, this.spawnY);
+
+    this.x = this.spawnX;
+    this.y = this.patrolDepthY;
+    this.hp = spec.hp;
+    this.maxHp = spec.hp;
+    this.poise = spec.poiseMax;
+    this.poiseMax = spec.poiseMax;
+
+    this.fsm = new RiverFaunaFSM(
+      {
+        id: spawn.id,
+        patrolSpeedPx: spec.patrolSpeedPx,
+        trackSpeedPx: spec.trackSpeedPx ?? 46,
+        ambushTriggerRangePx: spec.ambushTriggerRangePx ?? 42,
+        ambushWarnMs: spec.ambushWarnMs ?? 450,
+        photophobiaExtraMs: spec.photophobiaExtraMs ?? 180,
+        lungeSpeedPx: spec.lungeSpeedPx ?? 165,
+        lungeDurationFrames: spec.lungeDurationFrames ?? 16,
+        submergeFrames: spec.submergeFrames ?? 28,
+        cooldownFrames: spec.cooldownFrames ?? 72,
+        damage: spec.damage,
+        poiseDamage: spec.poiseDamage
+      },
+      1
+    );
+
+    this.sprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.CAIMAN_SHEET, 0)
+      .setOrigin(0.5, 0.5)
+      .setDepth(RENDER_DEPTHS.WATER_FAUNA);
+  }
+
+  public getHurtbox(): Rect {
+    const { w, h } = this.spec.hurtbox;
+    return { x: this.x - w * 0.5, y: this.y - h * 0.5, w, h };
+  }
+
+  public toCombatTarget(): CombatTargetEnemy {
+    return {
+      id: this.id,
+      hurtbox: this.getHurtbox(),
+      hp: this.hp,
+      poise: this.poise,
+      poiseMax: this.poiseMax,
+      isParriedStaggered: false
+    };
+  }
+
+  public applyHitResult(hpAfter: number, poiseAfter: number, killed: boolean): void {
+    this.hp = hpAfter;
+    this.poise = poiseAfter;
+    this.hurtFlashMs = 120;
+    if (killed) {
+      this.alive = false;
+      this.sprite.setVisible(false);
+    }
+  }
+
+  public update(
+    dtSec: number,
+    player: PlayerSnapshotForAI,
+    lamp: LampLightSystem,
+    onSplash?: (x: number, y: number, intensity: number) => void
+  ): IncomingEnemyAttack | null {
+    if (!this.alive) {
+      return null;
+    }
+
+    const dtMs = dtSec * 1000;
+    if (this.hurtFlashMs > 0) {
+      this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+    }
+
+    const ctx: RiverFaunaStepContext = {
+      faunaX: this.x,
+      faunaY: this.y,
+      waterSurfaceY: this.waterSurfaceY,
+      patrolMinX: this.patrolMinPx,
+      patrolMaxX: this.patrolMaxPx,
+      playerX: player.x,
+      playerY: player.y,
+      playerFacing: player.facing,
+      playerAlive: player.alive,
+      playerInWaterOrLowScaffold: player.inWaterOrLowScaffold,
+      lampSystem: lamp,
+      dtMs
+    };
+
+    const out = this.fsm.step(ctx);
+
+    if (out.ambushWarnJustStarted) {
+      gameEvents.emit('fauna:ambushWarn', { faunaId: this.id, x: this.x, y: this.waterSurfaceY });
+      onSplash?.(this.x, this.waterSurfaceY, 1.0);
+    }
+
+    this.x += out.desiredVelocityX * dtSec;
+    this.x = Math.max(this.patrolMinPx, Math.min(this.patrolMaxPx, this.x));
+
+    if (out.desiredVelocityY !== 0) {
+      this.y += out.desiredVelocityY * dtSec;
+    } else if (out.state === 'SubmergedPatrol') {
+      // Gently drift back to patrol depth
+      this.y += (this.patrolDepthY - this.y) * Math.min(1, dtSec * 3);
+    }
+    this.y = Math.max(this.waterSurfaceY - 26, Math.min(this.patrolDepthY + 12, this.y));
+
+    if (out.state === 'Lunge' && this.fsm.getFramesInState() === 1) {
+      onSplash?.(this.x, this.waterSurfaceY, 1.4);
+    }
+
+    // Visuals: pale silhouette visible through water cross-section (more legible with lamp ON)
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+    this.sprite.setFlipX(out.facing === -1);
+    this.sprite.setDepth(
+      out.state === 'Lunge' ? RENDER_DEPTHS.ENEMIES : RENDER_DEPTHS.WATER_FAUNA
+    );
+    this.sprite.setAlpha(out.visibleToPlayer ? 0.94 : 0.32);
+
+    const animKey =
+      out.state === 'Lunge'
+        ? ANIM_KEYS.CAIMAN_LUNGE
+        : out.state === 'SurfaceAmbush'
+          ? ANIM_KEYS.CAIMAN_AMBUSH
+          : ANIM_KEYS.CAIMAN_SWIM;
+    if (animKey !== this.lastAnimKey) {
+      this.lastAnimKey = animKey;
+      this.sprite.play(animKey, true);
+    }
+
+    if (this.hurtFlashMs > 0) {
+      this.sprite.setTintFill(PALETTE_INT.SPARK_CORE);
+    } else {
+      this.sprite.clearTint();
+    }
+
+    if (!out.attackActive) {
+      return null;
+    }
+
+    return {
+      attackerId: this.id,
+      swingId: out.attackSwingId,
+      hitbox: this.getHurtbox(),
+      originX: this.x,
+      damage: this.spec.damage,
+      poiseDamage: this.spec.poiseDamage,
+      parryable: false
+    };
+  }
+
+  public respawn(): void {
+    this.x = this.spawnX;
+    this.y = this.patrolDepthY;
+    this.hp = this.maxHp;
+    this.poise = this.poiseMax;
+    this.alive = true;
+    this.hurtFlashMs = 0;
+    this.lastAnimKey = '';
+    this.fsm = new RiverFaunaFSM(this.fsm.getConfig(), 1);
+    this.sprite.setVisible(true).setAlpha(0.32).clearTint();
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+  }
+
+  public destroy(): void {
+    this.sprite.destroy();
+  }
+}
+
+export interface SilbonBossCallbacks {
+  onWhistleSafe?: (x: number, y: number) => void;
+  onWhistleAmbushStart?: (x: number, y: number, ambushX: number) => void;
+  onWhistleAmbushReappear?: (x: number, y: number) => void;
+  onWhistleAmbushCountered?: (x: number, y: number) => void;
+  onBoneCountStart?: (x: number, y: number) => void;
+  onBoneCountClack?: (x: number, y: number) => void;
+  onBoneCountShockwave?: (x: number, y: number) => void;
+  onBoneShrapnel?: (x: number, y: number, facing: Direction) => void;
+  onBoneSackSlam?: (x: number, y: number) => void;
+  onBoneRattle?: (x: number, y: number) => void;
+  onEmberTrail?: (x: number, y: number) => void;
+  onSummonTureco?: (spawnX: number, y: number, dir: Direction) => void;
+  onPhase2Entered?: () => void;
+  onPhase3Entered?: () => void;
+}
+
+type SilbonMoveKind =
+  | 'bone_sack_sweep'
+  | 'gaunt_claw_reach'
+  | 'bone_shrapnel'
+  | 'bone_count'
+  | 'whistle_far_safe'
+  | 'inverted_whistle_ambush'
+  | 'bone_sack_slam'
+  | 'ember_lash_combo';
+
+/**
+ * Final Boss of Ceniza en el Valle: EL SILBÓN (3-Phase Soulslike Boss).
+ * Phase 1 (100-65%): El Peso del Saco — heavy sweeps, bone shrapnel, Bone Counting ritual (interrupt with Heavy!).
+ * Phase 2 (65-30%): El Silbido Invertido — Do-Si whistle paradox + 3 visual cues + Lamp-OFF counterplay.
+ * Phase 3 (30-0%): Ceniza del Mandador — fiery lash combos + spectral Tureco hounds.
+ */
+export class MachinistBossActor {
+  public readonly id: string;
+  public readonly name: string;
+  public readonly phase3Name: string;
+  public readonly spec: EnemyArchetypeSpec;
+  public readonly sprite: Phaser.GameObjects.Sprite;
+
+  public x: number;
+  public y: number;
+  public vx = 0;
+  public vy = 0;
+  public facing: Direction = -1;
+  public hp: number;
+  public maxHp: number;
+  public poise: number;
+  public poiseMax: number;
+  public phase: 1 | 2 | 3 = 1;
+  public state: BossStateId = 'Dormant';
+  public alive = true;
+  public hurtFlashMs = 0;
+
+  private readonly arenaMinX: number;
+  private readonly arenaMaxX: number;
+  private readonly spawnX: number;
+  private readonly spawnY: number;
+
+  private framesInState = 0;
+  private staggerFramesRemaining = 0;
+  private parriedStagger = false;
+  private swingId = 0;
+  private currentMove: SilbonMoveKind = 'bone_sack_sweep';
+  private ambushTeleported = false;
+  private ambushTargetX = 0;
+  private slamVfxTriggered = false;
+  private shrapnelTriggered = false;
+  private attackCounter = 0;
+  private turecoCooldownFrames = 0;
+  private lastAnimKey = '';
+
+  constructor(
+    scene: Phaser.Scene,
+    spawn: LevelEnemySpawnDef,
+    spec: EnemyArchetypeSpec,
+    tileSize: number,
+    alreadyDefeated: boolean
+  ) {
+    this.id = spawn.id;
+    this.name = spec.name;
+    this.phase3Name =
+      (spec as EnemyArchetypeSpec & { phase3Name?: string }).phase3Name ??
+      'EL SILBÓN, CENIZA DEL MANDADOR';
+    this.spec = spec;
+    this.spawnX = (spawn.x + 0.5) * tileSize;
+    this.spawnY = (spawn.y + 1) * tileSize;
+    this.arenaMinX = spawn.patrolMinX * tileSize;
+    this.arenaMaxX = (spawn.patrolMaxX + 1) * tileSize;
+
+    this.x = this.spawnX;
+    this.y = this.spawnY;
+    this.hp = alreadyDefeated ? 0 : spec.hp;
+    this.maxHp = spec.hp;
+    this.poise = spec.poiseMax;
+    this.poiseMax = spec.poiseMax;
+    this.alive = !alreadyDefeated;
+    this.state = alreadyDefeated ? 'Dead' : 'Dormant';
+
+    this.sprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.BOSS_EL_SILBON_SHEET, 0)
+      .setOrigin(0.5, 1)
+      .setDepth(RENDER_DEPTHS.ENEMIES)
+      .setVisible(!alreadyDefeated);
+  }
+
+  public getDisplayName(): string {
+    return this.phase === 3 ? this.phase3Name : this.name;
+  }
+
+  public isCountingBones(): boolean {
+    return this.alive && this.state === 'Telegraph' && this.currentMove === 'bone_count';
+  }
+
+  public recoilFromTureco(dir: Direction): void {
+    if (!this.alive || this.state === 'Dead' || this.state === 'PhaseTransition') return;
+    this.vx = dir * 55;
+    this.hurtFlashMs = 100;
+  }
+
+  public activate(): void {
+    if (!this.alive || this.state !== 'Dormant') {
+      return;
+    }
+    this.transitionTo('Idle');
+    gameEvents.emit('boss:started', { bossId: this.id, name: this.name });
+  }
+
+  public isEngaged(): boolean {
+    return this.alive && this.state !== 'Dormant' && this.state !== 'Dead';
+  }
+
+  public isOpenForRiposte(): boolean {
+    return this.state === 'Staggered' && this.parriedStagger && this.staggerFramesRemaining > 0;
+  }
+
+  public getHurtbox(): Rect {
+    const { w, h } = this.spec.hurtbox;
+    return { x: this.x - w * 0.5, y: this.y - h, w, h };
+  }
+
+  public toCombatTarget(): CombatTargetEnemy {
+    return {
+      id: this.id,
+      hurtbox: this.getHurtbox(),
+      hp: this.hp,
+      poise: this.poise,
+      poiseMax: this.poiseMax,
+      isParriedStaggered: this.isOpenForRiposte(),
+      onParryStaggered: (frames) => this.onParried(frames),
+      onPoiseBroken: () => {
+        if (this.alive && this.state !== 'PhaseTransition') {
+          this.parriedStagger = false;
+          this.staggerFramesRemaining = this.spec.poiseBreakStaggerFrames ?? 48;
+          this.transitionTo('Staggered');
+        }
+      }
+    };
+  }
+
+  public onParried(staggerFrames: number): void {
+    if (!this.alive) return;
+    this.parriedStagger = true;
+    this.staggerFramesRemaining = staggerFrames;
+    this.vx = -this.facing * 50;
+    this.hurtFlashMs = 150;
+    this.transitionTo('Staggered');
+  }
+
+  public applyHitResult(
+    hpAfter: number,
+    poiseAfter: number,
+    knockbackVx: number,
+    killed: boolean,
+    isHeavyAttack = false
+  ): void {
+    const wasCounting = this.isCountingBones();
+    this.hp = hpAfter;
+    this.poise = poiseAfter;
+    this.vx = knockbackVx * 0.45;
+    this.hurtFlashMs = 110;
+
+    if (killed && this.alive) {
+      this.alive = false;
+      this.transitionTo('Dead');
+      gameEvents.emit('boss:defeated', { bossId: this.id });
+      return;
+    }
+
+    // Interrupting Bone Count with a Heavy Attack staggers El Silbón for critical Riposte!
+    if (wasCounting && isHeavyAttack) {
+      this.onParried(96);
+    }
+
+    const specExt = this.spec as EnemyArchetypeSpec & {
+      phase2Threshold?: number;
+      phase3HpRatio?: number;
+    };
+    const p2Ratio = specExt.phase2Threshold ?? 0.65;
+    const p3Ratio = specExt.phase3HpRatio ?? 0.3;
+
+    if (this.phase === 1 && this.hp <= this.maxHp * p2Ratio) {
+      this.phase = 2;
+      this.transitionTo('PhaseTransition');
+      gameEvents.emit('boss:phaseChanged', { bossId: this.id, phase: 2 });
+    } else if (this.phase === 2 && this.hp <= this.maxHp * p3Ratio) {
+      this.phase = 3;
+      this.turecoCooldownFrames = 60;
+      this.transitionTo('PhaseTransition');
+    }
+  }
+
+  public resetEncounter(): void {
+    if (!this.alive) return;
+    this.x = this.spawnX;
+    this.y = this.spawnY;
+    this.vx = 0;
+    this.vy = 0;
+    this.hp = this.maxHp;
+    this.poise = this.poiseMax;
+    this.phase = 1;
+    this.facing = -1;
+    this.parriedStagger = false;
+    this.staggerFramesRemaining = 0;
+    this.transitionTo('Dormant');
+  }
+
+  public update(
+    dtSec: number,
+    world: PhysicsWorld,
+    player: PlayerSnapshotForAI,
+    callbacks?: SilbonBossCallbacks,
+    playerLampOn = true
+  ): IncomingEnemyAttack | null {
+    const dtMs = dtSec * 1000;
+    if (this.hurtFlashMs > 0) {
+      this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+    }
+    if (this.turecoCooldownFrames > 0) {
+      this.turecoCooldownFrames -= 1;
+    }
+
+    this.framesInState += 1;
+    let desiredVx = 0;
+    let attackActive = false;
+
+    const dx = player.x - this.x;
+    const distX = Math.abs(dx);
+    const attackRange = this.spec.attackRangePx ?? 50;
+
+    const getMoveTimings = (): { telegraph: number; active: number; recovery: number } => {
+      switch (this.currentMove) {
+        case 'gaunt_claw_reach':
+          return { telegraph: 22, active: 6, recovery: 20 };
+        case 'bone_shrapnel':
+          return { telegraph: 26, active: 6, recovery: 22 };
+        case 'bone_count':
+          return { telegraph: 156, active: 8, recovery: 28 }; // 2.6s kneel counting
+        case 'whistle_far_safe':
+          return { telegraph: 70, active: 0, recovery: 12 }; // Safe heal window
+        case 'inverted_whistle_ambush':
+          return { telegraph: 42, active: 6, recovery: 24 };
+        case 'bone_sack_slam':
+          return { telegraph: 30, active: 8, recovery: 28 };
+        case 'ember_lash_combo':
+          return { telegraph: 18, active: 10, recovery: 20 };
+        case 'bone_sack_sweep':
+        default:
+          return { telegraph: 28, active: 8, recovery: 24 };
+      }
+    };
+
+    const timings = getMoveTimings();
+
+    if (this.alive) {
+      // Phase 3: periodically summon Spectral Tureco Hounds running across the arena floor
+      if (this.phase === 3 && this.isEngaged() && player.alive && this.turecoCooldownFrames <= 0) {
+        this.turecoCooldownFrames = 260;
+        const fromLeft = this.x > (this.arenaMinX + this.arenaMaxX) * 0.5;
+        const spawnX = fromLeft ? this.arenaMinX + 8 : this.arenaMaxX - 8;
+        callbacks?.onSummonTureco?.(spawnX, this.y, fromLeft ? 1 : -1);
+      }
+
+      switch (this.state) {
+        case 'Dormant':
+          this.facing = dx >= 0 ? 1 : -1;
+          break;
+        case 'Idle':
+          this.facing = dx >= 0 ? 1 : -1;
+          if (player.alive && this.framesInState >= (this.phase === 3 ? 14 : 20)) {
+            if (this.phase === 2 && distX > attackRange + 20) {
+              this.transitionTo('Telegraph');
+            } else {
+              this.transitionTo(distX <= attackRange + 16 ? 'Telegraph' : 'Advance');
+            }
+          }
+          break;
+        case 'Advance':
+          this.facing = dx >= 0 ? 1 : -1;
+          desiredVx =
+            this.facing *
+            ((this.spec.chaseSpeedPx ?? 72) * (this.phase === 3 ? 1.28 : this.phase === 2 ? 1.12 : 1));
+          if (this.framesInState % 24 === 1) {
+            callbacks?.onBoneRattle?.(this.x, this.y);
+          }
+          if (this.phase === 3 && this.framesInState % 8 === 0) {
+            callbacks?.onEmberTrail?.(this.x, this.y - 26);
+          }
+          if (!player.alive) {
+            this.transitionTo('Idle');
+          } else if (distX <= attackRange) {
+            this.transitionTo('Telegraph');
+          }
+          break;
+        case 'Telegraph':
+          if (this.framesInState === 1) {
+            this.facing = dx >= 0 ? 1 : -1;
+            this.attackCounter += 1;
+            this.ambushTeleported = false;
+            this.slamVfxTriggered = false;
+            this.shrapnelTriggered = false;
+
+            if (this.phase === 1) {
+              const slot = this.attackCounter % 4;
+              this.currentMove =
+                slot === 0
+                  ? 'bone_count'
+                  : slot === 2
+                    ? 'bone_shrapnel'
+                    : slot === 1
+                      ? 'bone_sack_sweep'
+                      : 'gaunt_claw_reach';
+            } else if (this.phase === 2) {
+              const slot = this.attackCounter % 3;
+              this.currentMove =
+                slot === 1
+                  ? 'inverted_whistle_ambush'
+                  : slot === 2
+                    ? 'whistle_far_safe'
+                    : 'bone_sack_sweep';
+            } else {
+              const slot = this.attackCounter % 3;
+              this.currentMove =
+                slot === 1
+                  ? 'ember_lash_combo'
+                  : slot === 2
+                    ? 'bone_sack_slam'
+                    : 'inverted_whistle_ambush';
+            }
+
+            if (this.currentMove === 'bone_count') {
+              callbacks?.onBoneCountStart?.(this.x, this.y);
+            } else if (this.currentMove === 'whistle_far_safe') {
+              callbacks?.onWhistleSafe?.(this.x, this.y - 44);
+            } else if (this.currentMove === 'inverted_whistle_ambush') {
+              this.ambushTargetX = Math.max(
+                this.arenaMinX + 16,
+                Math.min(this.arenaMaxX - 16, player.x - player.facing * 34)
+              );
+              callbacks?.onWhistleAmbushStart?.(this.x, this.y - 36, this.ambushTargetX);
+            } else {
+              callbacks?.onBoneRattle?.(this.x, this.y - 24);
+            }
+          }
+
+          if (this.currentMove === 'bone_count' && this.framesInState % 36 === 10) {
+            callbacks?.onBoneCountClack?.(this.x, this.y - 10);
+          }
+
+          if (this.currentMove === 'whistle_far_safe') {
+            // Backs away slowly while whistling loudly (clear safe healing window)
+            desiredVx = -this.facing * 32;
+          }
+
+          if (
+            this.currentMove === 'inverted_whistle_ambush' &&
+            !this.ambushTeleported &&
+            this.framesInState >= 24
+          ) {
+            this.ambushTeleported = true;
+            this.x = this.ambushTargetX;
+            this.facing = player.x >= this.x ? 1 : -1;
+
+            // Tactical Counterplay: turning the Lamp OFF during the whispered whistle foils the ambush!
+            if (!playerLampOn) {
+              callbacks?.onWhistleAmbushCountered?.(this.x, this.y - 28);
+              this.onParried(72);
+              break;
+            }
+            callbacks?.onWhistleAmbushReappear?.(this.x, this.y - 28);
+          }
+
+          if (this.framesInState >= timings.telegraph) {
+            if (this.currentMove === 'whistle_far_safe') {
+              this.transitionTo('Idle');
+            } else {
+              this.swingId += 1;
+              this.transitionTo('Attack');
+            }
+          }
+          break;
+        case 'Attack':
+          if (this.framesInState <= timings.active) {
+            attackActive = true;
+            if (this.currentMove === 'bone_sack_slam' && !this.slamVfxTriggered) {
+              this.slamVfxTriggered = true;
+              callbacks?.onBoneSackSlam?.(this.x + this.facing * 26, this.y);
+            } else if (this.currentMove === 'bone_count' && !this.slamVfxTriggered) {
+              this.slamVfxTriggered = true;
+              callbacks?.onBoneCountShockwave?.(this.x, this.y);
+            } else if (this.currentMove === 'bone_shrapnel' && !this.shrapnelTriggered) {
+              this.shrapnelTriggered = true;
+              callbacks?.onBoneShrapnel?.(this.x + this.facing * 18, this.y - 24, this.facing);
+            } else if (this.currentMove === 'ember_lash_combo' && this.framesInState % 2 === 0) {
+              callbacks?.onEmberTrail?.(this.x + this.facing * 32, this.y - 28);
+            }
+            desiredVx =
+              this.facing *
+              (this.currentMove === 'bone_sack_slam' || this.currentMove === 'bone_count'
+                ? 24
+                : this.currentMove === 'ember_lash_combo'
+                  ? 96
+                  : this.currentMove === 'inverted_whistle_ambush'
+                    ? 84
+                    : 52);
+          }
+          if (this.framesInState >= timings.active + timings.recovery) {
+            this.transitionTo('Idle');
+          }
+          break;
+        case 'PhaseTransition':
+          if (this.framesInState === 1) {
+            if (this.phase === 2) {
+              callbacks?.onPhase2Entered?.();
+            } else if (this.phase === 3) {
+              callbacks?.onPhase3Entered?.();
+            }
+          }
+          if (this.phase === 3 && this.framesInState % 4 === 0) {
+            callbacks?.onEmberTrail?.(this.x, this.y - 36);
+          }
+          if (this.framesInState >= 48) {
+            this.transitionTo('Advance');
+          }
+          break;
+        case 'Staggered':
+          this.staggerFramesRemaining -= 1;
+          if (this.staggerFramesRemaining <= 0) {
+            this.parriedStagger = false;
+            this.transitionTo('Idle');
+          }
+          break;
+        case 'Dead':
+          break;
+      }
+
+      const decel = COMBAT_CONSTANTS.KNOCKBACK_DECAY_PX * dtSec;
+      if (Math.abs(this.vx - desiredVx) > 4) {
+        this.vx += Math.sign(desiredVx - this.vx) * Math.min(decel, Math.abs(desiredVx - this.vx));
+      } else {
+        this.vx = desiredVx;
+      }
+
+      this.vy = Math.min(PHYSICS.MAX_FALL_SPEED_PX, this.vy + PHYSICS.GRAVITY_FALL_PX * dtSec);
+      const moved = world.moveBody({
+        x: this.x,
+        y: this.y,
+        vx: this.vx,
+        vy: this.vy,
+        w: this.spec.hurtbox.w,
+        h: this.spec.hurtbox.h,
+        dtSec
+      });
+      this.x = Math.max(this.arenaMinX, Math.min(this.arenaMaxX, moved.x));
+      this.y = moved.y;
+      this.vx = moved.vx;
+      this.vy = moved.vy;
+    }
+
+    this.syncVisuals();
+
+    if (!this.alive || !attackActive) {
+      return null;
+    }
+
+    if (this.currentMove === 'bone_count') {
+      const shockW = 180;
+      return {
+        attackerId: this.id,
+        swingId: this.swingId,
+        hitbox: { x: this.x - shockW * 0.5, y: this.y - 44, w: shockW, h: 44 },
+        originX: this.x,
+        damage: 34,
+        poiseDamage: 55,
+        parryable: false
+      };
+    }
+
+    if (this.currentMove === 'bone_sack_slam') {
+      const shockW = 128;
+      return {
+        attackerId: this.id,
+        swingId: this.swingId,
+        hitbox: {
+          x: this.x + this.facing * 18 - shockW * 0.5,
+          y: this.y - 38,
+          w: shockW,
+          h: 38
+        },
+        originX: this.x,
+        damage: this.spec.phase2EmberSlamDamage ?? 46,
+        poiseDamage: 60,
+        parryable: false
+      };
+    }
+
+    if (this.currentMove === 'bone_shrapnel') {
+      const coneW = 92;
+      return {
+        attackerId: this.id,
+        swingId: this.swingId,
+        hitbox: {
+          x: this.facing === 1 ? this.x + 8 : this.x - coneW - 8,
+          y: this.y - 42,
+          w: coneW,
+          h: 36
+        },
+        originX: this.x,
+        damage: 24,
+        poiseDamage: 22,
+        parryable: true
+      };
+    }
+
+    const reach =
+      this.currentMove === 'ember_lash_combo'
+        ? 56
+        : this.currentMove === 'bone_sack_sweep'
+          ? 52
+          : this.currentMove === 'gaunt_claw_reach'
+            ? 46
+            : 42;
+    const dmg =
+      this.currentMove === 'ember_lash_combo'
+        ? 38
+        : this.currentMove === 'gaunt_claw_reach'
+          ? 28
+          : this.currentMove === 'inverted_whistle_ambush'
+            ? 34
+            : 34;
+
+    return {
+      attackerId: this.id,
+      swingId: this.swingId,
+      hitbox: {
+        x: this.facing === 1 ? this.x - 4 : this.x - reach + 4,
+        y: this.y - 54,
+        w: reach,
+        h: 50
+      },
+      originX: this.x,
+      damage: dmg,
+      poiseDamage: this.spec.poiseDamage,
+      parryable: true
+    };
+  }
+
+  public destroy(): void {
+    this.sprite.destroy();
+  }
+
+  private transitionTo(next: BossStateId): void {
+    this.state = next;
+    this.framesInState = 0;
+  }
+
+  private syncVisuals(): void {
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
+    this.sprite.setFlipX(this.facing === -1);
+
+    let animKey: string = ANIM_KEYS.EL_SILBON_IDLE;
+    switch (this.state) {
+      case 'Advance':
+        animKey = ANIM_KEYS.EL_SILBON_WALK;
+        break;
+      case 'Telegraph':
+        animKey =
+          this.currentMove === 'bone_count'
+            ? ANIM_KEYS.EL_SILBON_COUNT_BONES
+            : ANIM_KEYS.EL_SILBON_TELEGRAPH;
+        break;
+      case 'Attack':
+        animKey =
+          this.phase === 3 ? ANIM_KEYS.EL_SILBON_PHASE3_ATTACK : ANIM_KEYS.EL_SILBON_ATTACK;
+        break;
+      case 'PhaseTransition':
+        animKey = this.phase === 3 ? ANIM_KEYS.EL_SILBON_PHASE3 : ANIM_KEYS.EL_SILBON_PHASE2;
+        break;
+      case 'Staggered':
+        animKey = ANIM_KEYS.EL_SILBON_STAGGERED;
+        break;
+      case 'Dead':
+        animKey = ANIM_KEYS.EL_SILBON_DEAD;
+        break;
+      default:
+        animKey = this.phase === 3 ? ANIM_KEYS.EL_SILBON_PHASE3 : ANIM_KEYS.EL_SILBON_IDLE;
+    }
+
+    if (animKey !== this.lastAnimKey) {
+      this.lastAnimKey = animKey;
+      this.sprite.play(animKey, true);
+    }
+
+    // Supernatural stretching in Phase 2 & 3
+    this.sprite.setScale(1, this.phase >= 2 ? 1.07 : 1);
+
+    if (this.hurtFlashMs > 0) {
+      this.sprite.setTintFill(PALETTE_INT.SPARK_CORE);
+    } else if (this.isOpenForRiposte()) {
+      this.sprite.setTint(PALETTE_INT.FIRE_GOLD);
+    } else if (this.currentMove === 'bone_count' && this.state === 'Telegraph') {
+      this.sprite.setTint(PALETTE_INT.BONE_PALE);
+    } else if (this.phase === 3 && this.alive) {
+      this.sprite.setTint(0xffcbb0);
+    } else if (this.state === 'Telegraph' && this.currentMove === 'bone_sack_slam') {
+      this.sprite.setTint(PALETTE_INT.LAMP_AMBER);
+    } else if (this.phase === 2 && this.alive) {
+      this.sprite.setTint(0xdce6ea);
+    } else {
+      this.sprite.clearTint();
+    }
+
+    const vanishedForAmbush =
+      this.state === 'Telegraph' &&
+      this.currentMove === 'inverted_whistle_ambush' &&
+      !this.ambushTeleported;
+    this.sprite.setAlpha(!this.alive ? 0.5 : vanishedForAmbush ? 0.14 : 1);
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "nameToken": "[NOMBRE]",
+  "introSequence": {
+    "sectorId": "S01_sala_despertar",
+    "locationHeader": "SALA DE BOMBAS 01 · NIVEL -03",
+    "openingLines": [
+      "La montaña ardió en silencio.",
+      "La ceniza descendió al valle.",
+      "Y el valle olvidó su nombre."
+    ],
+    "awakeningCaption": "El agua oscura cubre el concreto. Bajo la rejilla rota, el hierro espera.",
+    "engravingRitual": {
+      "title": "GRABA TU NOMBRE",
+      "subtitle": "El metal recuerda lo que la ceniza borra.",
+      "instruction": "Talla tu placa con el clavo antes de subir hacia el andén.",
+      "confirmLabel": "TALLAR",
+      "minLength": 1,
+      "maxLength": 12,
+      "fallbackName": "SIN NOMBRE",
+      "fallbackSubtitle": "Aun sin nombre, el hierro resiste.",
+      "allowedCharsHint": "Letras, números, espacio o guion (máx. 12)"
+    },
+    "firstToolsWhispers": {
+      "lamp": "La llama aparta la ceniza, pero despierta a quienes duermen en ella.",
+      "rebar": "Hierro arrancado al hormigón vencido."
+    }
+  },
+  "starterWeapons": [
+    {
+      "id": "weapon_forged_rebar",
+      "name": "Cabilla Forjada",
+      "tag": "Equilibrada · Estocada veloz",
+      "shortDesc": "Acero arrancado al hormigón vencido; firme en alcance y castigo."
+    },
+    {
+      "id": "weapon_notched_machete",
+      "name": "Machete Mellado",
+      "tag": "Rápido · Doble arco cortante",
+      "shortDesc": "Hoja marcada por raíces y cables; taja antes de que la ceniza responda."
+    },
+    {
+      "id": "weapon_heavy_pipe",
+      "name": "Tubería Pesada",
+      "tag": "Contundente · Golpe sísmico",
+      "shortDesc": "Hierro fundido que exige pulso y quiebra toda postura al caer."
+    }
+  ],
+  "uiStrings": {
+    "titleScreen": {
+      "gameTitle": "BENEATH WARAIRA",
+      "continueLabel": "Continuar — [NOMBRE]",
+      "newDescentLabel": "Nuevo Descenso"
+    },
+    "barrelFirstIgnite": {
+      "title": "BRASA ENCENDIDA",
+      "subtitle": "La ceniza retrocede ante [NOMBRE]."
+    },
+    "barrelRest": {
+      "title": "BRASA AVIVADA",
+      "variants": [
+        "El calor sostiene a [NOMBRE].",
+        "Tu nombre resiste en el hierro.",
+        "La luz calma la herida; el subsuelo despierta."
+      ]
+    },
+    "death": {
+      "title": "LA CENIZA RECLAMA A [NOMBRE]",
+      "variants": {
+        "first": "Tu placa aún arde junto al barril.",
+        "repeat": "El valle pesa, pero el metal no olvida.",
+        "drown": "Las aguas negras devuelven solo pavesas."
+      }
+    },
+    "ashMarkRecovered": {
+      "title": "MEMORIA RECUPERADA",
+      "subtitle": "[NOMBRE] perdura."
+    },
+    "shortcutUnlocked": {
+      "title": "ATAJO ABIERTO",
+      "subtitle": "El subsuelo cede un paso hacia la brasa."
+    },
+    "gateB2Unlocked": {
+      "title": "COMPUERTA B-2 DESBLOQUEADA",
+      "subtitle": "El paso norte y la pasarela aérea ceden bajo el óxido."
+    },
+    "lockedFromThisSide": "No se abre desde este lado.",
+    "secretRevealed": "La llama desgarra la penumbra.",
+    "prompts": {
+      "interact": "INTERACTUAR",
+      "engrave": "GRABAR PLACA",
+      "igniteBarrel": "ENCENDER",
+      "restBarrel": "DESCANSAR",
+      "pickup": "TOMAR",
+      "climb": "ESCALAR",
+      "operateLever": "ACCIONAR",
+      "lampToggle": "LÁMPARA",
+      "thermosDrink": "TERMO",
+      "examine": "EXAMINAR",
+      "recoverAshMark": "RECUPERAR CENIZA"
+    }
+  },
+  "zoneTitles": {
+    "level_00_bovedas": "LAS BÓVEDAS DEL RÍO",
+    "level_01_valle": "EL VALLE DE CONCRETO Y LADRILLO",
+    "level_02_espiral": "LA ESPIRAL DE HORMIGÓN",
+    "level_03_cumbre": "LA CUMBRE DE NIEBLA"
+  },
+  "sectorTitles": {
+    "S01_sala_despertar": {
+      "title": "SALA DE BOMBAS 01",
+      "subtitle": "NIVEL -03 · SUBSUELO INUNDADO",
+      "signage": "SALA DE BOMBAS 01 · NIVEL -03"
+    },
+    "S02_anden_colapsado": {
+      "title": "ESTACIÓN 04 · SECTOR SUR",
+      "subtitle": "NIVEL -02 · ANDÉN COLAPSADO",
+      "signage": "ESTACIÓN 04 · SECTOR SUR"
+    },
+    "S03_canal_hondo": {
+      "title": "EL CANAL HONDO",
+      "subtitle": "TRAMO FLUVIAL SUR · AGUAS NEGRAS",
+      "signage": "RIESGO DE CRECIDA · CANAL SUR"
+    },
+    "S04_galeria_drenaje": {
+      "title": "COLECTOR C-1",
+      "subtitle": "NIVEL -02 · GALERÍA DE DRENAJE",
+      "signage": "COLECTOR C-1 · ACCESO TÉCNICO"
+    },
+    "S05_sala_compuertas": {
+      "title": "COMPUERTA HIDRÁULICA B-2",
+      "subtitle": "NIVEL -02 A -01 · MAQUINARIA DETENIDA",
+      "signage": "COMPUERTA HIDRÁULICA B-2"
+    },
+    "S06_vestibulo_norte": {
+      "title": "VESTÍBULO NORTE",
+      "subtitle": "NIVEL -01 · ANTESALA DE EMERGENCIA",
+      "signage": "COMPUERTA MAESTRA NORTE"
+    },
+    "S07_arena_minijefe": {
+      "title": "ANDÉN SUMERGIDO",
+      "subtitle": "SANTUARIO DE HUESO · EL SILBÓN",
+      "signage": "SALIDA · NIVEL 00: SUPERFICIE"
+    }
+  },
+  "miniBoss": {
+    "id": "boss_silbon",
+    "sectorId": "S07_arena_minijefe",
+    "name": "EL SILBÓN, PENITENTE DEL VALLE",
+    "phase3Name": "EL SILBÓN, CENIZA DEL MANDADOR",
+    "subtitle": "Portador del Saco de Ceniza",
+    "phase2HpThreshold": 0.65,
+    "phase3HpThreshold": 0.3,
+    "whistleLore": "Si lo escuchas cerca, camina lejos. Si apenas lo oyes en la bruma... ya está detrás de [NOMBRE].",
+    "preEncounterNote": {
+      "id": "lore_final_shift_note",
+      "sectorId": "S06_vestibulo_norte",
+      "title": "Aviso en el Concreto",
+      "text": "Si el silbido resuena fuerte contra la bóveda, aún tienes tiempo de huir. Si apenas lo distingues entre la llovizna del andén, no mires atrás: el portador del saco ya camina a tu espalda."
+    },
+    "ambientIntroLine": "Un silbido apenas audible se pierde en la bruma; detrás de [NOMBRE] crujen huesos dentro de un saco húmedo.",
+    "boneCountCue": "Clac... clac... Interrumpe su conteo con un golpe pesado.",
+    "phase2Title": "Silbido Invertido",
+    "phase2Cue": "El silbido se apaga... algo cruje a tu espalda.",
+    "phase3Title": "Ceniza del Mandador",
+    "phase3Cue": "El cuero arde en su espalda; los perros de ceniza despiertan.",
+    "defeatBanner": {
+      "title": "EL SILBIDO SE APAGA",
+      "subtitle": "Los huesos caen en silencio ante [NOMBRE]."
+    },
+    "remembranceQuote": "Si lo escuchas cerca, camina lejos. Si apenas lo oyes en la bruma... ya está detrás de [NOMBRE].",
+    "drops": [
+      {
+        "id": "key_north_hatch_master",
+        "name": "Llave Maestra de la Escotilla Norte",
+        "effect": "Habilita el montacargas y la escalinata hacia El Valle de Concreto y Ladrillo (Nivel 1)."
+      },
+      {
+        "id": "relic_silbon_ash_sack",
+        "name": "Rescoldo del Saco de Ceniza",
+        "effect": "Al ofrecerlo en un Barril de Brasa, añade +1 carga máxima al Termo de Brasa."
+      }
+    ]
+  }
+}
