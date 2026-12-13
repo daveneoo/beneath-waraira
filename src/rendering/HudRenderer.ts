@@ -20,6 +20,7 @@ export class HudRenderer {
   private readonly lampIcon: Phaser.GameObjects.Image;
   private readonly nameShadowText: Phaser.GameObjects.Text;
   private readonly nameText: Phaser.GameObjects.Text;
+  private readonly weaponLabelText: Phaser.GameObjects.Text;
   private readonly embersText: Phaser.GameObjects.Text;
 
   // Context prompt
@@ -99,9 +100,23 @@ export class HudRenderer {
       .setOrigin(0.5, 0.5);
     this.rootContainer.add(this.lampIcon);
 
-    // Subtle ember count positioned cleanly below the 106x32 top-left HUD block (avoids top-right utility buttons)
+    // Subtle ember count + visible equipped weapon tag positioned cleanly below top-left HUD block
+    this.weaponLabelText = scene.add
+      .text(originX, 42, 'CABILLA · EQUIL.', {
+        fontFamily: 'Georgia, "Times New Roman", serif',
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: PALETTE.FIRE_GOLD,
+        stroke: PALETTE.ABYSS_VOID,
+        strokeThickness: 2
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0, 0)
+      .setDepth(RENDER_DEPTHS.HUD_BASE)
+      .setResolution(2);
+
     this.embersText = scene.add
-      .text(originX, 44, 'BRASAS 0', {
+      .text(originX, 52, 'BRASAS 0', {
         fontFamily: 'Georgia, "Times New Roman", serif',
         fontSize: '7px',
         color: PALETTE.ASH_MOTE,
@@ -185,6 +200,7 @@ export class HudRenderer {
 
   setVisible(visible: boolean): void {
     this.rootContainer.setVisible(visible);
+    this.weaponLabelText.setVisible(visible);
     this.embersText.setVisible(visible);
     if (!visible) {
       this.promptBg.clear();
@@ -241,6 +257,18 @@ export class HudRenderer {
     this.bannerBg.fillStyle(ruleColor, 0.75);
     this.bannerBg.fillRect(24, -halfH, this.viewportW - 48, 1);
     this.bannerBg.fillRect(24, halfH - 1, this.viewportW - 48, 1);
+  }
+
+  private resolveWeaponLabel(weaponId: WeaponId): string {
+    switch (weaponId) {
+      case 'weapon_notched_machete':
+        return 'MACHETE · ÁGIL';
+      case 'weapon_heavy_pipe':
+        return 'TUBERÍA · PESADA';
+      case 'weapon_forged_rebar':
+      default:
+        return 'CABILLA · EQUIL.';
+    }
   }
 
   private resolveWeaponIconKey(weaponId: WeaponId): string {
@@ -329,6 +357,7 @@ export class HudRenderer {
     if (state.equippedWeaponId !== this.currentWeaponId) {
       this.currentWeaponId = state.equippedWeaponId;
       this.weaponIcon.setTexture(this.resolveWeaponIconKey(state.equippedWeaponId));
+      this.weaponLabelText.setText(this.resolveWeaponLabel(state.equippedWeaponId));
     }
 
     // Engraved Name Plaque (18, 18) — clamped 1..12 chars so it stays strictly inside X: 18..82
@@ -398,7 +427,7 @@ export class HudRenderer {
       this.promptText.setText('');
     }
 
-    // 3. Mini-Boss HP Bar
+    // 3. Boss HP Bar (amber/gold wide bar with pixel skull emblem on the left per Image 1)
     if (state.bossBar && state.bossBar.hp > 0) {
       this.bossContainer.setVisible(true);
       this.bossNameText.setText(state.bossBar.name.toUpperCase());
@@ -407,19 +436,29 @@ export class HudRenderer {
       const bRatio = Math.max(0, Math.min(1, state.bossBar.hp / Math.max(1, state.bossBar.maxHp)));
       const bg = this.bossGraphics;
       bg.clear();
-      bg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.92);
-      bg.fillRect(-halfBw - 2, -1, bw + 4, 8);
-      bg.fillStyle(PALETTE_INT.UI_FRAME, 1);
-      bg.fillRect(-halfBw - 1, 0, bw + 2, 6);
-      bg.fillStyle(PALETTE_INT.BLOOD_CLOT, 1);
-      bg.fillRect(-halfBw, 1, bw, 4);
+      bg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.94);
+      bg.fillRect(-halfBw - 2, -2, bw + 4, 10);
+      bg.fillStyle(PALETTE_INT.LAMP_AMBER, 0.85);
+      bg.fillRect(-halfBw - 1, -1, bw + 2, 8);
+      bg.fillStyle(PALETTE_INT.TUNNEL_SHADOW, 1);
+      bg.fillRect(-halfBw, 0, bw, 6);
       const fillW = Math.round(bw * bRatio);
       if (fillW > 0) {
-        bg.fillStyle(state.bossBar.phase === 2 ? PALETTE_INT.FIRE_DEEP : PALETTE_INT.BLOOD_DRY, 1);
-        bg.fillRect(-halfBw, 1, fillW, 4);
-        bg.fillStyle(state.bossBar.phase === 2 ? PALETTE_INT.LAMP_AMBER : PALETTE_INT.BLOOD_FRESH, 1);
-        bg.fillRect(-halfBw, 1, fillW, 1);
+        bg.fillStyle(state.bossBar.phase === 3 ? PALETTE_INT.FIRE_DEEP : PALETTE_INT.LAMP_AMBER, 1);
+        bg.fillRect(-halfBw, 0, fillW, 6);
+        bg.fillStyle(PALETTE_INT.FIRE_GOLD, 1);
+        bg.fillRect(-halfBw, 0, fillW, 2);
       }
+      // Pixel skull diamond emblem on left endcap
+      const sx = -halfBw - 8;
+      bg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.95);
+      bg.fillRect(sx - 5, -3, 10, 12);
+      bg.fillStyle(PALETTE_INT.FIRE_GOLD, 1);
+      bg.fillRect(sx - 3, -1, 6, 5);
+      bg.fillRect(sx - 2, 4, 4, 2);
+      bg.fillStyle(PALETTE_INT.ABYSS_VOID, 1);
+      bg.fillRect(sx - 2, 1, 1, 2);
+      bg.fillRect(sx + 1, 1, 1, 2);
     } else {
       this.bossContainer.setVisible(false);
     }
@@ -455,7 +494,8 @@ export class HudRenderer {
 
     const originX = Math.round(this.safeInsetLeft + 10);
     this.rootContainer.setPosition(originX, 10);
-    this.embersText.setPosition(originX, 44);
+    this.weaponLabelText.setPosition(originX, 42);
+    this.embersText.setPosition(originX, 52);
     this.promptText.setPosition(Math.round(width / 2), height - 66);
     this.bossContainer.setPosition(Math.round(width / 2), height - 44);
     this.bannerContainer.setPosition(0, Math.round(height * 0.4));
@@ -469,6 +509,7 @@ export class HudRenderer {
 
   destroy(): void {
     this.rootContainer.destroy();
+    this.weaponLabelText.destroy();
     this.embersText.destroy();
     this.promptBg.destroy();
     this.promptText.destroy();

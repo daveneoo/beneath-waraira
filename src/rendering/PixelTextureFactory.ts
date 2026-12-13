@@ -8,6 +8,9 @@ export const TEXTURE_KEYS = {
   BOSS_MACHINIST_SHEET: 'boss_machinist_sheet',
   BOSS_EL_SILBON_SHEET: 'boss_machinist_sheet',
   TURECO_HOUND_SHEET: 'tureco_hound_sheet',
+  MARANA_SHEET: 'marana_sheet',
+  ANIMA_BRASA_SHEET: 'anima_brasa_sheet',
+  PROJECTILE_CRIMSON_ORB: 'projectile_crimson_orb',
   BARREL_SHEET: 'barrel_sheet',
   PARRY_FLASH_SHEET: 'parry_flash_sheet',
 
@@ -118,6 +121,16 @@ export const ANIM_KEYS = {
   EL_SILBON_DEAD: 'anim_boss_dead',
 
   TURECO_RUN: 'anim_tureco_run',
+
+  MARANA_PATROL: 'anim_marana_patrol',
+  MARANA_TELEGRAPH: 'anim_marana_telegraph',
+  MARANA_LUNGE: 'anim_marana_lunge',
+  MARANA_DEAD: 'anim_marana_dead',
+
+  ANIMA_FLOAT: 'anim_anima_float',
+  ANIMA_CHARGE: 'anim_anima_charge',
+  ANIMA_CAST: 'anim_anima_cast',
+  ANIMA_DEAD: 'anim_anima_dead',
 
   BARREL_UNLIT: 'anim_barrel_unlit',
   BARREL_LIT: 'anim_barrel_lit',
@@ -443,6 +456,8 @@ export class PixelTextureFactory {
     this.generateTurecoHoundSheet(scene);
     this.generateBarrelSheet(scene);
     this.generateParryFlashSheet(scene);
+    this.generateMaranaSheet(scene);
+    this.generateAnimaBrasaSheet(scene);
     this.generateTiles(scene);
     this.generateProps(scene);
     this.generateHudIcons(scene);
@@ -1707,14 +1722,159 @@ export class PixelTextureFactory {
     });
   }
 
+  private static generateMaranaSheet(scene: Phaser.Scene): void {
+    const fw = 48;
+    const fh = 32;
+    const totalFrames = 6;
+    const CRIMSON_BRIGHT = '#FF384C';
+    const CRIMSON_MID = '#C42430';
+    const DARK_INK = '#08090C';
+    const DARK_BODY = '#14171D';
+
+    this.createCanvas(scene, TEXTURE_KEYS.MARANA_SHEET, fw * totalFrames, fh, (pc, tex) => {
+      for (let f = 0; f < totalFrames; f++) {
+        const ox = f * fw;
+        const cx = ox + 24;
+        const isTelegraph = f === 2 || f === 3;
+        const isLunge = f === 4;
+        const isDead = f === 5;
+        const bob = f === 1 ? -1 : isTelegraph ? 2 : isLunge ? -1 : 0;
+        const lungeX = isLunge ? 5 : isTelegraph ? -3 : 0;
+
+        if (isDead) {
+          pc.ellipse(cx, 28, 14, 3, DARK_INK);
+          pc.ellipse(cx, 27, 10, 2, DARK_BODY);
+          pc.px(cx - 5, 27, CRIMSON_MID);
+          pc.px(cx + 3, 28, CRIMSON_MID);
+          continue;
+        }
+
+        // Arachnid legs (4 pairs of shadow-cable legs)
+        const step = f % 2 === 0 ? 0 : 2;
+        const legBaseY = 17 + bob;
+        pc.line(cx - 8 + lungeX, legBaseY, cx - 16 + lungeX, 21 + bob, DARK_INK, 2);
+        pc.line(cx - 16 + lungeX, 21 + bob, cx - 18 + lungeX + step, 30, DARK_INK, 2);
+        pc.line(cx - 4 + lungeX, legBaseY + 2, cx - 9 + lungeX, 24, DARK_INK, 2);
+        pc.line(cx - 9 + lungeX, 24, cx - 7 + lungeX - step, 30, DARK_INK, 2);
+        pc.line(cx + 4 + lungeX, legBaseY + 2, cx + 10 + lungeX, 23, DARK_INK, 2);
+        pc.line(cx + 10 + lungeX, 23, cx + 12 + lungeX + step, 30, DARK_INK, 2);
+        pc.line(cx + 9 + lungeX, legBaseY, cx + 16 + lungeX, 20 + bob, DARK_INK, 2);
+        pc.line(cx + 16 + lungeX, 20 + bob, cx + 19 + lungeX - step, 30, DARK_INK, 2);
+
+        // Tangled subterranean cable-shadow carapace
+        pc.ellipse(cx + lungeX, 16 + bob, 11, 7, DARK_INK);
+        pc.ellipse(cx - 2 + lungeX, 14 + bob, 7, 5, DARK_BODY);
+        pc.circle(cx - 7 + lungeX, 13 + bob, 4, DARK_INK);
+        pc.circle(cx + 7 + lungeX, 12 + bob, 4, DARK_INK);
+        pc.circle(cx + 1 + lungeX, 10 + bob, 4, DARK_INK);
+
+        // Glowing crimson cable loops & eyes (intensify during 0.4s telegraph)
+        const eyeCol = isTelegraph || isLunge ? CRIMSON_BRIGHT : CRIMSON_MID;
+        pc.line(cx - 12 + lungeX, 13 + bob, cx - 9 + lungeX, 10 + bob, eyeCol, 1);
+        pc.line(cx + 11 + lungeX, 15 + bob, cx + 13 + lungeX, 22 + bob, eyeCol, 1);
+        pc.px(cx - 1 + lungeX, 10 + bob, eyeCol);
+        pc.px(cx + 2 + lungeX, 9 + bob, eyeCol);
+        pc.px(cx + 7 + lungeX, 12 + bob, eyeCol);
+        pc.px(cx + 9 + lungeX, 13 + bob, eyeCol);
+        pc.px(cx - 6 + lungeX, 14 + bob, eyeCol);
+        pc.px(cx - 4 + lungeX, 18 + bob, eyeCol);
+
+        if (isTelegraph) {
+          pc.px(cx + 8 + lungeX, 11 + bob, '#FFE2E5');
+          pc.px(cx + 1 + lungeX, 9 + bob, '#FFE2E5');
+          pc.line(cx - 13 + lungeX, 15 + bob, cx - 10 + lungeX, 11 + bob, CRIMSON_BRIGHT, 1);
+        }
+        if (isLunge) {
+          pc.line(cx + 14 + lungeX, 14 + bob, cx + 21 + lungeX, 17 + bob, CRIMSON_BRIGHT, 2);
+          pc.px(cx + 20 + lungeX, 16 + bob, '#FFE2E5');
+        }
+      }
+      this.registerGridFrames(tex, fw, fh, totalFrames);
+    });
+  }
+
+  private static generateAnimaBrasaSheet(scene: Phaser.Scene): void {
+    const fw = 32;
+    const fh = 40;
+    const totalFrames = 6;
+    const HORN_DARK = '#0B1021';
+    const BODY_PURPLE = '#24112B';
+    const BODY_CRIMSON = '#6B1330';
+    const FIRE_BRIGHT = '#FF1E42';
+    const FIRE_CORE = '#FF7A8A';
+
+    this.createCanvas(scene, TEXTURE_KEYS.ANIMA_BRASA_SHEET, fw * totalFrames, fh, (pc, tex) => {
+      for (let f = 0; f < totalFrames; f++) {
+        const ox = f * fw;
+        const cx = ox + 16;
+        const isCharge = f === 2 || f === 3;
+        const isCast = f === 4;
+        const isDead = f === 5;
+        const bob = f === 1 ? -2 : isCharge ? -1 : 0;
+
+        if (isDead) {
+          pc.ellipse(cx, 34, 8, 2, BODY_PURPLE);
+          pc.px(cx - 2, 33, FIRE_BRIGHT);
+          pc.px(cx + 3, 34, FIRE_BRIGHT);
+          continue;
+        }
+
+        // Curved dark horns (Image 3 silhouette)
+        pc.line(cx - 4, 8 + bob, cx - 6, 4 + bob, HORN_DARK, 2);
+        pc.px(cx - 5, 2 + bob, HORN_DARK);
+        pc.line(cx + 4, 8 + bob, cx + 6, 4 + bob, HORN_DARK, 2);
+        pc.px(cx + 5, 2 + bob, HORN_DARK);
+
+        // Dark charcoal-purple floating mantle & head
+        pc.rect(cx - 5, 8 + bob, 10, 9, HORN_DARK);
+        pc.rect(cx - 4, 9 + bob, 8, 8, BODY_PURPLE);
+        pc.ellipse(cx, 22 + bob, 9, 7, BODY_PURPLE);
+        pc.ellipse(cx, 23 + bob, 7, 5, BODY_CRIMSON);
+
+        // Faint crimson eyes
+        pc.px(cx - 2, 13 + bob, isCharge ? FIRE_CORE : FIRE_BRIGHT);
+        pc.px(cx + 3, 13 + bob, isCharge ? FIRE_CORE : FIRE_BRIGHT);
+
+        // Dripping bright crimson fire along bottom tattered hem
+        const dripShift = f % 2;
+        pc.rect(cx - 9, 25 + bob, 3, 5 + dripShift, FIRE_BRIGHT);
+        pc.rect(cx - 5, 27 + bob, 2, 7 - dripShift, FIRE_BRIGHT);
+        pc.rect(cx - 1, 28 + bob, 3, 8 + dripShift, FIRE_BRIGHT);
+        pc.rect(cx + 4, 26 + bob, 3, 6 - dripShift, FIRE_BRIGHT);
+        pc.rect(cx + 7, 24 + bob, 2, 5 + dripShift, FIRE_BRIGHT);
+        pc.px(cx, 35 + bob, FIRE_CORE);
+        pc.px(cx - 4, 32 + bob, FIRE_CORE);
+
+        // Charging / casting crimson orb in front
+        if (isCharge) {
+          const r = f === 3 ? 4 : 2;
+          pc.circle(cx + 10, 18 + bob, r, FIRE_BRIGHT);
+          pc.circle(cx + 10, 18 + bob, Math.max(1, r - 2), '#FFF0F3');
+        } else if (isCast) {
+          pc.circle(cx + 12, 18 + bob, 3, FIRE_CORE);
+          pc.line(cx + 6, 18 + bob, cx + 14, 18 + bob, FIRE_BRIGHT, 2);
+        }
+      }
+      this.registerGridFrames(tex, fw, fh, totalFrames);
+    });
+
+    // 12x12 Crimson Orb Projectile (parryable!)
+    this.createCanvas(scene, TEXTURE_KEYS.PROJECTILE_CRIMSON_ORB, 12, 12, (pc) => {
+      pc.circle(6, 6, 5, '#8C1226');
+      pc.circle(6, 6, 3, FIRE_BRIGHT);
+      pc.circle(6, 6, 1, '#FFF2F4');
+    });
+  }
+
   private static generateTiles(scene: Phaser.Scene): void {
     // 1. Poured Brutalist Concrete Top (worn geometric platform tiles + creeping tropical vines, ZERO brands)
     this.createCanvas(scene, TEXTURE_KEYS.TILE_CONCRETE_TOP, 16, 16, (pc) => {
       pc.rect(0, 0, 16, 16, PALETTE.WET_CONCRETE_DARK);
       pc.ditherRect(0, 4, 16, 12, PALETTE.WET_CONCRETE_DARK, PALETTE.BRUTAL_SLATE, 0.35);
-      // Worn geometric station platform curb + bevel highlight for 6" readability
-      pc.rect(0, 0, 16, 1, PALETTE.CONCRETE_EDGE);
-      pc.rect(0, 1, 16, 2, PALETTE.CONCRETE_MID);
+      // Worn geometric station platform curb + blue-grey walkable rim for 6" mobile readability
+      pc.rect(0, 0, 16, 1, '#6F8696');
+      pc.rect(0, 1, 16, 1, PALETTE.CONCRETE_EDGE);
+      pc.rect(0, 2, 16, 1, PALETTE.CONCRETE_MID);
       pc.px(7, 0, PALETTE.ABYSS_VOID); // worn slab joint
       pc.px(7, 1, PALETTE.TUNNEL_SHADOW);
       pc.px(3, 0, PALETTE.PALE_PLASTER);
@@ -2322,6 +2482,18 @@ export class PixelTextureFactory {
 
     // El Tureco (Fase 3)
     createAnim(ANIM_KEYS.TURECO_RUN, TEXTURE_KEYS.TURECO_HOUND_SHEET, [0, 1, 2, 3], 14, -1);
+
+    // La Maraña (Melee Arácnido)
+    createAnim(ANIM_KEYS.MARANA_PATROL, TEXTURE_KEYS.MARANA_SHEET, [0, 1], 10, -1);
+    createAnim(ANIM_KEYS.MARANA_TELEGRAPH, TEXTURE_KEYS.MARANA_SHEET, [2, 3], 10, 0);
+    createAnim(ANIM_KEYS.MARANA_LUNGE, TEXTURE_KEYS.MARANA_SHEET, [4], 14, 0);
+    createAnim(ANIM_KEYS.MARANA_DEAD, TEXTURE_KEYS.MARANA_SHEET, [5], 6, 0);
+
+    // Ánima de Brasa (Rango / Mage)
+    createAnim(ANIM_KEYS.ANIMA_FLOAT, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [0, 1], 6, -1);
+    createAnim(ANIM_KEYS.ANIMA_CHARGE, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [2, 3], 8, 0);
+    createAnim(ANIM_KEYS.ANIMA_CAST, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [4], 12, 0);
+    createAnim(ANIM_KEYS.ANIMA_DEAD, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [5], 6, 0);
 
     // Barril de Brasa & Parry Flash
     createAnim(ANIM_KEYS.BARREL_UNLIT, TEXTURE_KEYS.BARREL_SHEET, [0], 2, -1);

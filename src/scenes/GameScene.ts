@@ -24,8 +24,10 @@ import type {
   WeaponId
 } from '../core/Types';
 import {
+  AnimaBrasaActor,
   HollowedActor,
   MachinistBossActor,
+  MaranaActor,
   RiverFaunaActor,
   type PlayerSnapshotForAI
 } from '../entities/EnemyActors';
@@ -215,6 +217,21 @@ export class GameScene extends Phaser.Scene {
 
   private hollowedActors: HollowedActor[] = [];
   private caimanActors: RiverFaunaActor[] = [];
+  private maranaActors: MaranaActor[] = [];
+  private animaActors: AnimaBrasaActor[] = [];
+  private crimsonOrbs: Array<{
+    active: boolean;
+    ownerId: string;
+    reflected: boolean;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    damage: number;
+    lifeMs: number;
+    sprite: Phaser.GameObjects.Image;
+  }> = [];
+  private worldUiGraphics: Phaser.GameObjects.Graphics | null = null;
   private bossActor: MachinistBossActor | null = null;
   private turecoPool: Array<{
     active: boolean;
@@ -285,7 +302,7 @@ export class GameScene extends Phaser.Scene {
     name: '',
     hp: 0,
     maxHp: 1,
-    phase: 1 as 1 | 2
+    phase: 1 as 1 | 2 | 3
   };
   private readonly hudStateReusable: HudState = {
     engravedName: '',
@@ -585,6 +602,44 @@ export class GameScene extends Phaser.Scene {
         this.resolveIncomingAttack(incoming, playerHurtbox, stepCtx);
       }
     }
+
+    for (const marana of this.maranaActors) {
+      const incoming = marana.update(dtSec, aiSnapshot);
+      if (incoming) {
+        this.resolveIncomingAttack(incoming, playerHurtbox, stepCtx, (staggerFrames) => {
+          marana.onParried(staggerFrames);
+        });
+      }
+    }
+
+    for (const anima of this.animaActors) {
+      const orbSpawn = anima.update(dtSec, aiSnapshot, (cx, cy) => {
+        gameServices.audio.playSfx('hollowed_telegraph', {
+          worldX: cx,
+          worldY: cy,
+          pitchScale: 1.45,
+          volume: 0.9
+        });
+        this.ash.emitBurst(cx, cy, 6, 'ember');
+      });
+      if (orbSpawn) {
+        const slot = this.crimsonOrbs.find((o) => !o.active);
+        if (slot) {
+          slot.active = true;
+          slot.ownerId = orbSpawn.ownerId;
+          slot.reflected = false;
+          slot.x = orbSpawn.x;
+          slot.y = orbSpawn.y;
+          slot.vx = orbSpawn.vx;
+          slot.vy = orbSpawn.vy;
+          slot.damage = orbSpawn.damage;
+          slot.lifeMs = 2600;
+          slot.sprite.setPosition(Math.round(slot.x), Math.round(slot.y)).setVisible(true).clearTint();
+        }
+      }
+    }
+
+    this.stepCrimsonOrbs(dtSec, playerHurtbox);
 
     if (this.bossActor) {
       // Trigger arena lock when crossing into S07 arena
@@ -935,12 +990,65 @@ export class GameScene extends Phaser.Scene {
       });
       if (result.hit) {
         enemy.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
+        this.hitstop.trigger(result.critical ? 5 : 3); // ~45ms hitstop feel
         this.ash.emitBurst(enemy.x, enemy.y - 16, result.critical ? 16 : 8, result.critical ? 'parry' : 'hit');
         this.triggerCameraShake(result.critical ? 4 : move.id === 'heavy' ? 3 : 1.5, result.critical ? 200 : 100);
         if (result.killed) {
           this.embers += enemy.spec.embersReward;
           this.ash.emitBurst(enemy.x, enemy.y - 16, 14, 'ash');
           gameServices.audio.playSfx('hollowed_death', { worldX: enemy.x, worldY: enemy.y });
+        }
+      }
+    }
+
+    // 1b. La Maraña (Melee Arácnido)
+    for (const marana of this.maranaActors) {
+      if (!marana.alive) continue;
+      const target = marana.toCombatTarget();
+      const result = this.combat.resolvePlayerAttackOnEnemy({
+        weaponId: this.equippedWeaponId,
+        move,
+        swingId,
+        maxCharged,
+        playerOrigin,
+        playerFacing: facing,
+        enemy: target
+      });
+      if (result.hit) {
+        marana.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
+        this.hitstop.trigger(3);
+        this.ash.emitBurst(marana.x, marana.y - 12, 10, 'hit');
+        this.triggerCameraShake(2.2, 110);
+        if (result.killed) {
+          this.embers += 25;
+          this.ash.emitBurst(marana.x, marana.y - 12, 14, 'ash');
+          gameServices.audio.playSfx('hollowed_death', { worldX: marana.x, worldY: marana.y });
+        }
+      }
+    }
+
+    // 1c. Ánima de Brasa (Rango / Mage Élite)
+    for (const anima of this.animaActors) {
+      if (!anima.alive) continue;
+      const target = anima.toCombatTarget();
+      const result = this.combat.resolvePlayerAttackOnEnemy({
+        weaponId: this.equippedWeaponId,
+        move,
+        swingId,
+        maxCharged,
+        playerOrigin,
+        playerFacing: facing,
+        enemy: target
+      });
+      if (result.hit) {
+        anima.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
+        this.hitstop.trigger(3);
+        this.ash.emitBurst(anima.x, anima.y, 12, 'ember');
+        this.triggerCameraShake(2.5, 120);
+        if (result.killed) {
+          this.embers += 45;
+          this.ash.emitBurst(anima.x, anima.y, 18, 'ember');
+          gameServices.audio.playSfx('hollowed_death', { worldX: anima.x, worldY: anima.y });
         }
       }
     }
@@ -1343,7 +1451,7 @@ export class GameScene extends Phaser.Scene {
       firstId === 'item_oil_lamp'
         ? gameServices.lore.introSequence.firstToolsWhispers.lamp
         : firstId === 'weapon_forged_rebar'
-          ? gameServices.lore.introSequence.firstToolsWhispers.rebar
+          ? 'El Apagón selló el subsuelo. Solo hierro y brasa abren paso.'
           : gameServices.items.get(firstId)?.effect.slice(0, 74) ?? '';
 
     this.hud.showBanner(names.join(' · '), subtitle, 'memory', 2400);
@@ -1707,12 +1815,14 @@ export class GameScene extends Phaser.Scene {
     hud.currentSectorName = this.currentSector?.name ?? '';
     hud.currentSectorSubtitle = this.currentSector?.subtitle ?? '';
     hud.contextPrompt = this.nearestInteractable?.prompt ?? null;
+    gameServices.input.getTouchOverlay().setInteractHighlight(this.nearestInteractable !== null);
+    this.drawWorldEnemyBarsAndMarkers();
     if (this.bossActor && this.bossActor.isEngaged()) {
       this.bossBarReusable.bossId = this.bossActor.id;
       this.bossBarReusable.name = this.bossActor.getDisplayName();
       this.bossBarReusable.hp = this.bossActor.hp;
       this.bossBarReusable.maxHp = this.bossActor.maxHp;
-      this.bossBarReusable.phase = this.bossActor.phase >= 2 ? 2 : 1;
+      this.bossBarReusable.phase = this.bossActor.phase;
       hud.bossBar = this.bossBarReusable;
     } else {
       hud.bossBar = null;
@@ -2103,8 +2213,19 @@ export class GameScene extends Phaser.Scene {
       this.pickups.push({ def, x, y, collected, sprite });
     }
 
-    // 4. Enemies, River Fauna, and Mini-Boss
+    // 4. Enemies, River Fauna, La Maraña, Ánima de Brasa, and Final Boss
+    this.maranaActors = [];
+    this.animaActors = [];
     for (const spawn of this.level.enemies) {
+      if (spawn.type === 'marana_stalker') {
+        this.maranaActors.push(new MaranaActor(this, spawn, ts));
+        continue;
+      }
+      if (spawn.type === 'anima_brasa') {
+        this.animaActors.push(new AnimaBrasaActor(this, spawn, ts));
+        continue;
+      }
+
       const spec = gameServices.enemies[spawn.type];
       if (!spec) continue;
 
@@ -2124,6 +2245,28 @@ export class GameScene extends Phaser.Scene {
         this.hollowedActors.push(new HollowedActor(this, spawn, spec, ts));
       }
     }
+
+    // Preallocated Crimson Orb projectile pool (zero hot-loop GC) + World UI bars graphics
+    this.crimsonOrbs = [];
+    for (let i = 0; i < 6; i += 1) {
+      const sprite = this.add
+        .image(-200, -200, TEXTURE_KEYS.PROJECTILE_CRIMSON_ORB)
+        .setDepth(RENDER_DEPTHS.COMBAT_VFX)
+        .setVisible(false);
+      this.crimsonOrbs.push({
+        active: false,
+        ownerId: '',
+        reflected: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        damage: 20,
+        lifeMs: 0,
+        sprite
+      });
+    }
+    this.worldUiGraphics = this.add.graphics().setDepth(RENDER_DEPTHS.COMBAT_VFX + 1);
 
     // 5. Player sprite, parry flash FX, S07 Sanctuary bone piles & preallocated Tureco Hound pool
     const texExt = TEXTURE_KEYS as Record<string, string>;
@@ -2694,7 +2837,7 @@ export class GameScene extends Phaser.Scene {
 
     // Tap HUD weapon box (top-left 10..26, 25..41) on mobile/desktop to cycle weapons
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.x >= 6 && pointer.x <= 30 && pointer.y >= 22 && pointer.y <= 44) {
+      if (pointer.x >= 6 && pointer.x <= 92 && pointer.y >= 22 && pointer.y <= 54) {
         const order: WeaponId[] = [
           'weapon_forged_rebar',
           'weapon_notched_machete',
@@ -2704,6 +2847,134 @@ export class GameScene extends Phaser.Scene {
         selectWeapon(order[nextIdx] ?? 'weapon_forged_rebar');
       }
     });
+  }
+
+  private stepCrimsonOrbs(dtSec: number, playerHurtbox: Rect): void {
+    const dtMs = dtSec * 1000;
+    const parryActive = this.playerFSM.isParryActive();
+    const invuln = this.playerFSM.isInvulnerable();
+
+    for (const orb of this.crimsonOrbs) {
+      if (!orb.active) continue;
+      orb.lifeMs -= dtMs;
+      orb.x += orb.vx * dtSec;
+      orb.y += orb.vy * dtSec;
+      orb.sprite.setPosition(Math.round(orb.x), Math.round(orb.y));
+
+      if (orb.lifeMs <= 0) {
+        orb.active = false;
+        orb.sprite.setVisible(false);
+        continue;
+      }
+
+      if (!orb.reflected) {
+        const hitPlayer =
+          orb.x + 5 >= playerHurtbox.x &&
+          orb.x - 5 <= playerHurtbox.x + playerHurtbox.w &&
+          orb.y + 5 >= playerHurtbox.y &&
+          orb.y - 5 <= playerHurtbox.y + playerHurtbox.h;
+
+        if (hitPlayer) {
+          if (parryActive) {
+            // Parry reflects the crimson orb back at 2.1x speed for high damage!
+            orb.reflected = true;
+            orb.vx = -orb.vx * 2.1;
+            orb.vy = -orb.vy * 2.1;
+            orb.damage = 48;
+            orb.lifeMs = 1600;
+            orb.sprite.setTint(PALETTE_INT.FIRE_GOLD);
+            this.hitstop.trigger(4);
+            this.parryFlashSprite.setPosition(Math.round(orb.x), Math.round(orb.y)).setVisible(true).play(ANIM_KEYS.PARRY_FLASH, true);
+            this.ash.emitParryShockwave(orb.x, orb.y);
+            gameServices.audio.playSfx('parry_success', { worldX: orb.x, worldY: orb.y, ignoreCooldown: true });
+            this.triggerCameraShake(2.6, 130);
+          } else if (!invuln) {
+            orb.active = false;
+            orb.sprite.setVisible(false);
+            this.playerHp = Math.max(0, this.playerHp - orb.damage);
+            this.playerHurtFlashMs = 160;
+            this.hitstop.trigger(3);
+            this.ash.emitBurst(this.playerX, this.playerY - 14, 10, 'ember');
+            gameServices.audio.playSfx('player_hurt', { worldX: this.playerX, worldY: this.playerY });
+            this.triggerCameraShake(2.4, 140);
+            if (this.playerHp <= 0) {
+              this.triggerPlayerDeath(false);
+            }
+          }
+        }
+      } else {
+        // Reflected orb strikes Ánima de Brasa or any enemy for massive damage
+        for (const anima of this.animaActors) {
+          if (!anima.alive) continue;
+          const hb = anima.getHurtbox();
+          if (orb.x + 6 >= hb.x && orb.x - 6 <= hb.x + hb.w && orb.y + 6 >= hb.y && orb.y - 6 <= hb.y + hb.h) {
+            const hpAfter = Math.max(0, anima.hp - orb.damage);
+            anima.applyHitResult(hpAfter, 0, Math.sign(orb.vx) * 120, hpAfter <= 0);
+            this.hitstop.trigger(5);
+            this.ash.emitBurst(anima.x, anima.y, 18, 'parry');
+            gameServices.audio.playSfx('riposte_crit', { worldX: anima.x, worldY: anima.y });
+            this.triggerCameraShake(3.2, 160);
+            if (hpAfter <= 0) this.embers += 45;
+            orb.active = false;
+            orb.sprite.setVisible(false);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  private drawWorldEnemyBarsAndMarkers(): void {
+    const g = this.worldUiGraphics;
+    if (!g) return;
+    g.clear();
+
+    const drawBar = (x: number, y: number, ratio: number, elite: boolean): void => {
+      const w = elite ? 30 : 24;
+      const bx = Math.round(x - w / 2);
+      const by = Math.round(y);
+      g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.9);
+      g.fillRect(bx - 1, by - 1, w + 2, 5);
+      g.fillStyle(elite ? 0x628ea8 : 0x3b1214, 1);
+      g.fillRect(bx, by, w, 3);
+      const fw = Math.round(w * Math.max(0, Math.min(1, ratio)));
+      if (fw > 0) {
+        g.fillStyle(elite ? 0x7cb2d1 : 0xb82828, 1);
+        g.fillRect(bx, by, fw, 3);
+        g.fillStyle(elite ? 0xbde2f5 : 0xe34b4b, 1);
+        g.fillRect(bx, by, fw, 1);
+      }
+      if (elite) {
+        // Steel-blue diamond endcaps (Image 1 General/Elite tier)
+        g.fillStyle(0xbde2f5, 0.9);
+        g.fillRect(bx - 3, by, 2, 3);
+        g.fillRect(bx + w + 1, by, 2, 3);
+      }
+    };
+
+    for (const h of this.hollowedActors) {
+      if (h.alive && h.hp < h.maxHp) drawBar(h.x, h.y - 40, h.hp / h.maxHp, false);
+    }
+    for (const m of this.maranaActors) {
+      if (m.alive && m.hp < m.maxHp) drawBar(m.x, m.y - 26, m.hp / m.maxHp, false);
+    }
+    for (const a of this.animaActors) {
+      if (a.alive) drawBar(a.x, a.y - 24, a.hp / a.maxHp, true);
+    }
+
+    // Floating golden "!" diamond above nearest interactable (pickup / barrel / shortcut)
+    if (this.nearestInteractable) {
+      const ix = Math.round(this.nearestInteractable.x);
+      const bob = Math.round(Math.sin(this.time.now * 0.006) * 2);
+      const iy = Math.round(this.nearestInteractable.y - 28 + bob);
+      g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.9);
+      g.fillRect(ix - 5, iy - 5, 10, 10);
+      g.lineStyle(1, PALETTE_INT.FIRE_GOLD, 0.95);
+      g.strokeRect(ix - 5, iy - 5, 10, 10);
+      g.fillStyle(PALETTE_INT.FIRE_GOLD, 1);
+      g.fillRect(ix - 1, iy - 3, 2, 4);
+      g.fillRect(ix - 1, iy + 2, 2, 2);
+    }
   }
 
   private cleanup(): void {
@@ -2716,8 +2987,16 @@ export class GameScene extends Phaser.Scene {
 
     for (const h of this.hollowedActors) h.destroy();
     for (const c of this.caimanActors) c.destroy();
+    for (const m of this.maranaActors) m.destroy();
+    for (const a of this.animaActors) a.destroy();
+    for (const o of this.crimsonOrbs) o.sprite.destroy();
     for (const t of this.turecoPool) t.sprite.destroy();
+    this.maranaActors = [];
+    this.animaActors = [];
+    this.crimsonOrbs = [];
     this.turecoPool = [];
+    this.worldUiGraphics?.destroy();
+    this.worldUiGraphics = null;
     this.bossActor?.destroy();
 
     this.playtestSurvey.close();

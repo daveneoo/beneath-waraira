@@ -255,6 +255,26 @@
       "routine": "valve_guard"
     },
     {
+      "id": "marana_s02",
+      "type": "marana_stalker",
+      "x": 52,
+      "y": 45,
+      "patrolMinX": 45,
+      "patrolMaxX": 59,
+      "sectorId": "S02_anden_colapsado",
+      "routine": "cable_stalker"
+    },
+    {
+      "id": "anima_s03",
+      "type": "anima_brasa",
+      "x": 94,
+      "y": 42,
+      "patrolMinX": 82,
+      "patrolMaxX": 105,
+      "sectorId": "S03_canal_hondo",
+      "routine": "hover_caster"
+    },
+    {
       "id": "boss_silbon",
       "type": "boss_machinist",
       "x": 218,
@@ -316,8 +336,8 @@
     },
     {
       "id": "pickup_s01_forged_rebar",
-      "x": 19,
-      "y": 61,
+      "x": 9,
+      "y": 60,
       "sectorId": "S01_sala_despertar",
       "itemIds": ["weapon_forged_rebar"]
     },

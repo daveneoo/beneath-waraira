@@ -1155,3 +1155,368 @@ export class MachinistBossActor {
     this.sprite.setAlpha(!this.alive ? 0.5 : vanishedForAmbush ? 0.14 : 1);
   }
 }
+
+/**
+ * La Maraña (Melee Arácnido — Imagen 2):
+ * Patrulla baja y rápida de cables/sombras con reflejo en el suelo húmedo.
+ * Intensifica brillo rojo 0.4s antes de embestir.
+ */
+export class MaranaActor {
+  public readonly id: string;
+  public readonly sprite: Phaser.GameObjects.Sprite;
+  public readonly reflectionSprite: Phaser.GameObjects.Sprite;
+  public x: number;
+  public y: number;
+  public vx = 0;
+  public hp = 68;
+  public maxHp = 68;
+  public poise = 20;
+  public poiseMax = 20;
+  public alive = true;
+  public hurtFlashMs = 0;
+  public readonly isElite = false;
+
+  private readonly minX: number;
+  private readonly maxX: number;
+  private facing: Direction = -1;
+  private mode: 'patrol' | 'telegraph' | 'lunge' | 'recover' | 'staggered' | 'dead' = 'patrol';
+  private timerMs = 0;
+  private swingId = 500;
+  private lastAnimKey = '';
+
+  constructor(scene: Phaser.Scene, spawn: LevelEnemySpawnDef, tileSize: number) {
+    this.id = spawn.id;
+    this.x = (spawn.x + 0.5) * tileSize;
+    this.y = (spawn.y + 1) * tileSize;
+    this.minX = spawn.patrolMinX * tileSize;
+    this.maxX = (spawn.patrolMaxX + 1) * tileSize;
+
+    this.reflectionSprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.MARANA_SHEET, 0)
+      .setOrigin(0.5, 0)
+      .setFlipY(true)
+      .setAlpha(0.28)
+      .setDepth(RENDER_DEPTHS.ENEMIES - 1);
+
+    this.sprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.MARANA_SHEET, 0)
+      .setOrigin(0.5, 1)
+      .setDepth(RENDER_DEPTHS.ENEMIES);
+  }
+
+  public getHurtbox(): Rect {
+    return { x: this.x - 14, y: this.y - 20, w: 28, h: 20 };
+  }
+
+  public toCombatTarget(): CombatTargetEnemy {
+    return {
+      id: this.id,
+      hurtbox: this.getHurtbox(),
+      hp: this.hp,
+      poise: this.poise,
+      poiseMax: this.poiseMax,
+      isParriedStaggered: this.mode === 'staggered',
+      onParryStaggered: (frames) => this.onParried(frames),
+      onPoiseBroken: () => {
+        this.mode = 'staggered';
+        this.timerMs = 650;
+      }
+    };
+  }
+
+  public applyHitResult(hpAfter: number, poiseAfter: number, knockbackVx: number, killed: boolean): void {
+    this.hp = hpAfter;
+    this.poise = poiseAfter;
+    this.vx = knockbackVx;
+    this.hurtFlashMs = 120;
+    if (killed && this.alive) {
+      this.alive = false;
+      this.mode = 'dead';
+      this.reflectionSprite.setAlpha(0.12);
+    }
+  }
+
+  public onParried(staggerFrames: number): void {
+    this.mode = 'staggered';
+    this.timerMs = (staggerFrames / 60) * 1000;
+    this.vx = -this.facing * 90;
+    this.hurtFlashMs = 150;
+  }
+
+  public update(dtSec: number, player: PlayerSnapshotForAI): IncomingEnemyAttack | null {
+    const dtMs = dtSec * 1000;
+    if (this.hurtFlashMs > 0) this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+
+    if (!this.alive) {
+      this.syncVisuals();
+      return null;
+    }
+
+    const dx = player.x - this.x;
+    const dy = Math.abs(player.y - this.y);
+    const absDx = Math.abs(dx);
+    let incoming: IncomingEnemyAttack | null = null;
+
+    if (this.mode === 'staggered' || this.mode === 'recover') {
+      this.timerMs -= dtMs;
+      this.vx *= 0.85;
+      if (this.timerMs <= 0) this.mode = 'patrol';
+    } else if (this.mode === 'patrol') {
+      this.vx = this.facing * 58;
+      if (this.x <= this.minX) this.facing = 1;
+      else if (this.x >= this.maxX) this.facing = -1;
+
+      if (player.alive && absDx < 96 && dy < 36) {
+        this.facing = dx >= 0 ? 1 : -1;
+        this.vx = this.facing * 86;
+        if (absDx < 58) {
+          this.mode = 'telegraph';
+          this.timerMs = 400; // 0.4s crimson glow intensification before lunge
+          this.vx = 0;
+        }
+      }
+    } else if (this.mode === 'telegraph') {
+      this.timerMs -= dtMs;
+      this.vx = 0;
+      if (this.timerMs <= 0) {
+        this.mode = 'lunge';
+        this.timerMs = 240;
+        this.swingId += 1;
+        this.vx = this.facing * 195;
+      }
+    } else if (this.mode === 'lunge') {
+      this.timerMs -= dtMs;
+      incoming = {
+        attackerId: this.id,
+        swingId: this.swingId,
+        hitbox: { x: this.x + (this.facing === 1 ? -4 : -24), y: this.y - 20, w: 28, h: 18 },
+        damage: 18,
+        poiseDamage: 16,
+        parryable: true,
+        originX: this.x
+      };
+      if (this.timerMs <= 0) {
+        this.mode = 'recover';
+        this.timerMs = 420;
+        this.vx = 0;
+      }
+    }
+
+    this.x = Math.max(this.minX - 16, Math.min(this.maxX + 16, this.x + this.vx * dtSec));
+    this.syncVisuals();
+    return incoming;
+  }
+
+  private syncVisuals(): void {
+    const rx = Math.round(this.x);
+    const ry = Math.round(this.y);
+    this.sprite.setPosition(rx, ry).setFlipX(this.facing === -1);
+    this.reflectionSprite.setPosition(rx, ry + 1).setFlipX(this.facing === -1);
+
+    const anim =
+      this.mode === 'dead'
+        ? ANIM_KEYS.MARANA_DEAD
+        : this.mode === 'telegraph'
+          ? ANIM_KEYS.MARANA_TELEGRAPH
+          : this.mode === 'lunge'
+            ? ANIM_KEYS.MARANA_LUNGE
+            : ANIM_KEYS.MARANA_PATROL;
+    if (anim !== this.lastAnimKey) {
+      this.lastAnimKey = anim;
+      this.sprite.play(anim, true);
+      this.reflectionSprite.play(anim, true);
+    }
+
+    if (this.hurtFlashMs > 0) this.sprite.setTintFill(PALETTE_INT.SPARK_CORE);
+    else if (this.mode === 'telegraph') this.sprite.setTint(0xff6b7a);
+    else if (this.mode === 'staggered') this.sprite.setTint(PALETTE_INT.FIRE_GOLD);
+    else this.sprite.clearTint();
+  }
+
+  public destroy(): void {
+    this.sprite.destroy();
+    this.reflectionSprite.destroy();
+  }
+}
+
+export interface CrimsonOrbSpawn {
+  ownerId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+}
+
+/**
+ * Ánima de Brasa (Rango / Mage Élite — Imagen 3):
+ * Flota manteniendo distancia (retrocede si te acercas), carga 0.65s y dispara orbe carmesí parreable.
+ */
+export class AnimaBrasaActor {
+  public readonly id: string;
+  public readonly sprite: Phaser.GameObjects.Sprite;
+  public x: number;
+  public y: number;
+  public hp = 85;
+  public maxHp = 85;
+  public poise = 25;
+  public poiseMax = 25;
+  public alive = true;
+  public hurtFlashMs = 0;
+  public readonly isElite = true;
+
+  private readonly baseY: number;
+  private readonly minX: number;
+  private readonly maxX: number;
+  private facing: Direction = -1;
+  private mode: 'float' | 'charge' | 'cast' | 'staggered' | 'dead' = 'float';
+  private timerMs = 900;
+  private elapsedSec = 0;
+  private lastAnimKey = '';
+
+  constructor(scene: Phaser.Scene, spawn: LevelEnemySpawnDef, tileSize: number) {
+    this.id = spawn.id;
+    this.x = (spawn.x + 0.5) * tileSize;
+    this.baseY = (spawn.y + 0.5) * tileSize;
+    this.y = this.baseY;
+    this.minX = spawn.patrolMinX * tileSize;
+    this.maxX = (spawn.patrolMaxX + 1) * tileSize;
+
+    this.sprite = scene.add
+      .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.ANIMA_BRASA_SHEET, 0)
+      .setOrigin(0.5, 0.5)
+      .setDepth(RENDER_DEPTHS.ENEMIES);
+  }
+
+  public getHurtbox(): Rect {
+    return { x: this.x - 11, y: this.y - 16, w: 22, h: 32 };
+  }
+
+  public toCombatTarget(): CombatTargetEnemy {
+    return {
+      id: this.id,
+      hurtbox: this.getHurtbox(),
+      hp: this.hp,
+      poise: this.poise,
+      poiseMax: this.poiseMax,
+      isParriedStaggered: this.mode === 'staggered',
+      onParryStaggered: () => {
+        this.mode = 'staggered';
+        this.timerMs = 900;
+      },
+      onPoiseBroken: () => {
+        this.mode = 'staggered';
+        this.timerMs = 600;
+      }
+    };
+  }
+
+  public applyHitResult(hpAfter: number, poiseAfter: number, knockbackVx: number, killed: boolean): void {
+    this.hp = hpAfter;
+    this.poise = poiseAfter;
+    this.x = Math.max(this.minX, Math.min(this.maxX, this.x + knockbackVx * 0.08));
+    this.hurtFlashMs = 130;
+    if (killed && this.alive) {
+      this.alive = false;
+      this.mode = 'dead';
+    }
+  }
+
+  public update(
+    dtSec: number,
+    player: PlayerSnapshotForAI,
+    onChargeStart: (x: number, y: number) => void
+  ): CrimsonOrbSpawn | null {
+    const dtMs = dtSec * 1000;
+    this.elapsedSec += dtSec;
+    if (this.hurtFlashMs > 0) this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+
+    if (!this.alive) {
+      this.syncVisuals();
+      return null;
+    }
+
+    this.y = this.baseY + Math.sin(this.elapsedSec * 2.6) * 5;
+    const dx = player.x - this.x;
+    const absDx = Math.abs(dx);
+    const dy = Math.abs(player.y - 14 - this.y);
+    this.facing = dx >= 0 ? 1 : -1;
+
+    let orb: CrimsonOrbSpawn | null = null;
+
+    if (this.mode === 'staggered') {
+      this.timerMs -= dtMs;
+      if (this.timerMs <= 0) {
+        this.mode = 'float';
+        this.timerMs = 700;
+      }
+    } else if (this.mode === 'float') {
+      // Maintain mid-range distance (retreat if player closes in)
+      if (player.alive && absDx < 78 && dy < 72) {
+        this.x -= this.facing * 52 * dtSec;
+      } else if (player.alive && absDx > 148 && absDx < 220 && dy < 88) {
+        this.x += this.facing * 32 * dtSec;
+      }
+      this.x = Math.max(this.minX, Math.min(this.maxX, this.x));
+
+      this.timerMs -= dtMs;
+      if (player.alive && absDx <= 190 && dy < 84 && this.timerMs <= 0) {
+        this.mode = 'charge';
+        this.timerMs = 650; // 0.65s crimson orb charge telegraph
+        onChargeStart(this.x, this.y);
+      }
+    } else if (this.mode === 'charge') {
+      this.timerMs -= dtMs;
+      if (this.timerMs <= 0) {
+        this.mode = 'cast';
+        this.timerMs = 320;
+        const aimX = player.x - this.x;
+        const aimY = player.y - 16 - this.y;
+        const len = Math.max(1, Math.hypot(aimX, aimY));
+        const speed = 138;
+        orb = {
+          ownerId: this.id,
+          x: this.x + this.facing * 12,
+          y: this.y,
+          vx: (aimX / len) * speed,
+          vy: (aimY / len) * speed,
+          damage: 20
+        };
+      }
+    } else if (this.mode === 'cast') {
+      this.timerMs -= dtMs;
+      if (this.timerMs <= 0) {
+        this.mode = 'float';
+        this.timerMs = 1350;
+      }
+    }
+
+    this.syncVisuals();
+    return orb;
+  }
+
+  private syncVisuals(): void {
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y)).setFlipX(this.facing === -1);
+    const anim =
+      this.mode === 'dead'
+        ? ANIM_KEYS.ANIMA_DEAD
+        : this.mode === 'charge'
+          ? ANIM_KEYS.ANIMA_CHARGE
+          : this.mode === 'cast'
+            ? ANIM_KEYS.ANIMA_CAST
+            : ANIM_KEYS.ANIMA_FLOAT;
+    if (anim !== this.lastAnimKey) {
+      this.lastAnimKey = anim;
+      this.sprite.play(anim, true);
+    }
+    if (this.hurtFlashMs > 0) this.sprite.setTintFill(PALETTE_INT.SPARK_CORE);
+    else if (this.mode === 'charge') this.sprite.setTint(0xff8095);
+    else if (this.mode === 'staggered') this.sprite.setTint(PALETTE_INT.FIRE_GOLD);
+    else this.sprite.clearTint();
+    this.sprite.setAlpha(this.alive ? 1 : 0.35);
+  }
+
+  public destroy(): void {
+    this.sprite.destroy();
+  }
+}

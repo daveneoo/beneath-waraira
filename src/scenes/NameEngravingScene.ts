@@ -223,7 +223,7 @@ export class NameEngravingScene extends Phaser.Scene {
       `border:1px solid ${PALETTE.OXIDE_MID}`,
       `color:${PALETTE.SPARK_CORE}`,
       'font-family:Georgia,"Times New Roman",serif',
-      'font-size:14px',
+      'font-size:16px',
       'letter-spacing:2px',
       'text-align:center',
       'text-transform:uppercase',
@@ -341,7 +341,7 @@ export class NameEngravingScene extends Phaser.Scene {
       ];
       gameServices.saveManager.save(save);
       gameEvents.emit('ui:nameConfirmed', { engravedName });
-      this.enterWorld();
+      this.playIntroSequence(engravedName);
     });
 
     inputWrap.appendChild(input);
@@ -386,7 +386,28 @@ export class NameEngravingScene extends Phaser.Scene {
         this.enterWorld();
       });
 
+      const replayIntroBtn = document.createElement('button');
+      replayIntroBtn.type = 'button';
+      replayIntroBtn.textContent = 'VER INTRO';
+      replayIntroBtn.style.cssText = [
+        'padding:7px 12px',
+        'background:rgba(17,22,27,0.9)',
+        `border:1px solid ${PALETTE.UI_FRAME}`,
+        `color:${PALETTE.ASH_MOTE}`,
+        'font-family:Georgia,"Times New Roman",serif',
+        'font-size:11px',
+        'letter-spacing:1.4px',
+        'cursor:pointer'
+      ].join(';');
+      replayIntroBtn.addEventListener('click', () => {
+        if (this.transitioning) return;
+        void gameServices.audio.unlockOnUserGesture();
+        gameServices.activeSave = existingSave;
+        this.playIntroSequence(existingSave.player.engravedName);
+      });
+
       continueRow.appendChild(contBtn);
+      continueRow.appendChild(replayIntroBtn);
       card.appendChild(continueRow);
     }
 
@@ -400,6 +421,140 @@ export class NameEngravingScene extends Phaser.Scene {
         input.focus();
       }
     }, 60);
+  }
+
+  private playIntroSequence(engravedName: string): void {
+    if (this.transitioning) return;
+    this.unmountOverlay();
+    if (typeof document === 'undefined') {
+      this.enterWorld();
+      return;
+    }
+
+    const cards = [
+      'Levantaron concreto sobre el valle y enterraron sus ríos.\nCreyeron que la luz mantendría dormida a la montaña.',
+      'Una madrugada, el subsuelo se partió bajo las torres.\nToda luz en el valle murió en un instante.',
+      'Desde el Waraira bajó la Calima Negra, sellando cada salida.\nEn el silencio, regresaron las antiguas ánimas de la tierra.',
+      'Quienes respiraron la ceniza olvidaron quiénes eran.\nVaciados, repiten sin fin su último gesto.',
+      `Solo dos cosas resisten al olvido bajo el Waraira:\nuna brasa encendida... y recordar tu nombre, ${engravedName}.`
+    ];
+
+    const root = document.createElement('div');
+    root.id = 'ceniza-intro-overlay';
+    root.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:38',
+      'display:flex',
+      'flex-direction:column',
+      'align-items:center',
+      'justify-content:center',
+      'padding:24px 28px',
+      'background:rgba(8,10,13,0.74)',
+      'cursor:pointer',
+      'user-select:none',
+      'transition:background 220ms ease',
+      `color:${PALETTE.BONE_PALE}`,
+      'font-family:Georgia,"Times New Roman",serif'
+    ].join(';');
+
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.textContent = 'SALTAR';
+    skipBtn.style.cssText = [
+      'position:absolute',
+      'top:max(14px, env(safe-area-inset-top, 0px))',
+      'right:max(16px, env(safe-area-inset-right, 0px))',
+      'padding:6px 12px',
+      'background:rgba(17,22,27,0.78)',
+      `border:1px solid ${PALETTE.UI_FRAME}`,
+      `color:${PALETTE.ASH_MOTE}`,
+      'font-family:Georgia,"Times New Roman",serif',
+      'font-size:10px',
+      'letter-spacing:1.8px',
+      'cursor:pointer'
+    ].join(';');
+
+    const textEl = document.createElement('p');
+    textEl.style.cssText = [
+      'max-width:min(520px, 88vw)',
+      'margin:0',
+      'text-align:center',
+      'white-space:pre-line',
+      'font-size:clamp(14px, 2.5vw, 19px)',
+      'line-height:1.6',
+      'letter-spacing:0.6px',
+      'opacity:0',
+      'transition:opacity 420ms ease',
+      'text-shadow:0 2px 12px rgba(0,0,0,0.9)'
+    ].join(';');
+
+    const dotsEl = document.createElement('div');
+    dotsEl.style.cssText = `margin-top:20px;font-size:10px;letter-spacing:4px;color:${PALETTE.ASH_MOTE};opacity:0.75;`;
+
+    root.append(skipBtn, textEl, dotsEl);
+    document.body.appendChild(root);
+    this.overlayEl = root;
+
+    let idx = 0;
+    let timerId = 0;
+    const finish = (): void => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('keydown', onKey);
+      this.enterWorld();
+    };
+
+    const showCard = (i: number): void => {
+      if (this.transitioning || !this.overlayEl) return;
+      if (i >= cards.length) {
+        finish();
+        return;
+      }
+      idx = i;
+      textEl.style.opacity = '0';
+      dotsEl.textContent = `${i + 1} / ${cards.length}`;
+      window.setTimeout(() => {
+        if (!this.overlayEl) return;
+        textEl.textContent = cards[i] ?? '';
+        textEl.style.color = i === 4 ? PALETTE.FIRE_GOLD : PALETTE.BONE_PALE;
+        textEl.style.opacity = '1';
+
+        if (i === 1) {
+          // Card 2: fracture shake + brief blackout + silence
+          this.cameras.main.shake(260, 0.012);
+          root.style.background = 'rgba(4,5,7,0.97)';
+          gameServices.audio.playSfx('hit_metal');
+          window.setTimeout(() => {
+            if (this.overlayEl) root.style.background = 'rgba(8,10,13,0.78)';
+          }, 520);
+        } else if (i === 4) {
+          gameServices.audio.playSfx('lamp_on');
+        } else {
+          gameServices.audio.playSfx('engraving_scratch');
+        }
+      }, 150);
+
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => showCard(idx + 1), 4300);
+    };
+
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.code === 'Escape') {
+        finish();
+      } else if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        showCard(idx + 1);
+      }
+    };
+
+    skipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      finish();
+    });
+    root.addEventListener('click', () => showCard(idx + 1));
+    window.addEventListener('keydown', onKey);
+
+    showCard(0);
   }
 
   private enterWorld(): void {

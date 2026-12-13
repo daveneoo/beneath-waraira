@@ -131,7 +131,7 @@ export interface BossHudBar {
   name: string;
   hp: number;
   maxHp: number;
-  phase: 1 | 2;
+  phase: 1 | 2 | 3;
 }
 
 export interface HudState {
@@ -246,7 +246,9 @@ export type LevelEnemyType =
   | 'hollowed_watcher'
   | 'hollowed_crawler'
   | 'river_caiman'
-  | 'boss_machinist';
+  | 'boss_machinist'
+  | 'marana_stalker'
+  | 'anima_brasa';
 
 export interface LevelEnemySpawnDef {
   id: string;

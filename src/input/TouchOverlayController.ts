@@ -8,7 +8,7 @@ const DPAD_MAX_OFFSET_PX = 36;
 const ATTACK_HEAVY_HOLD_VISUAL_MS = 240;
 const LAMP_HEAL_HOLD_VISUAL_MS = 350;
 
-type RightButtonKey = 'attack' | 'dodgeParry' | 'lamp' | 'jump';
+type RightButtonKey = 'attack' | 'dodgeParry' | 'lamp' | 'jump' | 'interact';
 
 export interface TouchOverlayOptions {
   idleOpacity?: number;
@@ -87,16 +87,28 @@ export class TouchOverlayController {
     dpadBase.appendChild(dpadKnob);
     dpadZone.appendChild(dpadBase);
 
-    // Right zone: 3 primary combat/survival buttons + discreet Jump at inner bottom
+    // Right zone: Dark Souls / Heretic Gods iconic circular buttons + golden contextual PICKUP diamond
     const rightCluster = document.createElement('div');
     rightCluster.className = 'ct-right-cluster';
 
-    const btnAttack = this.createButton('attack', 'ct-btn ct-btn-attack', 'ATK', 'LIG / CARG');
-    const btnDodge = this.createButton('dodgeParry', 'ct-btn ct-btn-dodge', 'ESQ', 'DIR / PARRY');
-    const btnLamp = this.createButton('lamp', 'ct-btn ct-btn-lamp', 'LUZ', 'TAP / TERMO▲');
-    const btnJump = this.createButton('jump', 'ct-btn ct-btn-jump', '▲', 'SALTO');
+    const svgSword =
+      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M18.5 3.5L20.5 5.5L10 16L11.5 17.5L10 19L7.5 16.5L5 19L3.5 17.5L6 15L3.5 12.5L5 11L6.5 12.5L17 2L18.5 3.5Z" fill="currentColor"/></svg>';
+    const svgDodge =
+      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 4A8 8 0 1 1 5.6 16.8L7.4 15.4A5.8 5.8 0 1 0 12 6.2V9L7.5 5.2L12 1.5V4Z" fill="currentColor"/></svg>';
+    const svgLamp =
+      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 2.5C14.8 6.4 17 9.6 17 13A5 5 0 1 1 7 13C7 9.6 9.2 6.4 12 2.5ZM12 9.2C10.5 11.1 9.8 12.4 9.8 13.8A2.2 2.2 0 1 0 14.2 13.8C14.2 12.4 13.5 11.1 12 9.2Z" fill="currentColor"/></svg>';
+    const svgJump =
+      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 4L19 12H14.5V20H9.5V12H5L12 4Z" fill="currentColor"/></svg>';
+    const svgPickup =
+      '<svg viewBox="0 0 24 24" class="ct-ico ct-ico-pickup"><path d="M11 4H13V14H11V4ZM11 16.5H13V19.5H11V16.5Z" fill="currentColor"/></svg>';
 
-    rightCluster.append(btnLamp, btnDodge, btnAttack, btnJump);
+    const btnAttack = this.createIconButton('attack', 'ct-btn ct-btn-attack', svgSword, 'Atacar');
+    const btnDodge = this.createIconButton('dodgeParry', 'ct-btn ct-btn-dodge', svgDodge, 'Esquivar o Parry');
+    const btnLamp = this.createIconButton('lamp', 'ct-btn ct-btn-lamp', svgLamp, 'Lámpara o Termo');
+    const btnJump = this.createIconButton('jump', 'ct-btn ct-btn-jump', svgJump, 'Saltar');
+    const btnPickup = this.createIconButton('interact', 'ct-btn ct-btn-pickup', svgPickup, 'Recoger o Interactuar');
+
+    rightCluster.append(btnLamp, btnDodge, btnAttack, btnJump, btnPickup);
     root.append(dpadZone, rightCluster);
     host.appendChild(root);
 
@@ -151,6 +163,13 @@ export class TouchOverlayController {
     }
   }
 
+  public setInteractHighlight(active: boolean): void {
+    const btn = this.buttonEls.get('interact');
+    if (btn) {
+      btn.classList.toggle('ct-pickup-ready', active);
+    }
+  }
+
   public poll(dtMs: number): RawInputState {
     const state = createEmptyRawInputState();
     if (!this.visible) {
@@ -163,6 +182,7 @@ export class TouchOverlayController {
     state.dodgeParryHeld = this.activeButtonPointers.has('dodgeParry');
     state.lampHeld = this.activeButtonPointers.has('lamp');
     state.jumpHeld = this.activeButtonPointers.has('jump');
+    state.interactHeld = this.activeButtonPointers.has('interact');
     state.healSwipeTriggered = this.pendingHealSwipe;
     this.pendingHealSwipe = false;
 
@@ -190,16 +210,17 @@ export class TouchOverlayController {
     return state;
   }
 
-  private createButton(
+  private createIconButton(
     key: RightButtonKey,
     className: string,
-    title: string,
-    sub: string
+    svgMarkup: string,
+    ariaLabel: string
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = className;
-    btn.innerHTML = `<span class="ct-btn-main">${title}</span><span class="ct-btn-sub">${sub}</span>`;
+    btn.setAttribute('aria-label', ariaLabel);
+    btn.innerHTML = svgMarkup;
     this.buttonEls.set(key, btn);
 
     btn.addEventListener('pointerdown', (e: PointerEvent) => {
@@ -340,20 +361,20 @@ export class TouchOverlayController {
       return;
     }
 
-    // Horizontal-priority sectors (±50° around left/right) to prevent accidental crouch/climb
+    // Strict horizontal-priority sectors (±62° around left/right) to avoid accidental diagonals on mobile
     const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
     const absDeg = Math.abs(angleDeg);
 
-    if (absDeg <= 50) {
+    if (absDeg <= 62) {
       this.dpadAxisX = 1;
       this.dpadAxisY = 0;
-    } else if (absDeg >= 130) {
+    } else if (absDeg >= 118) {
       this.dpadAxisX = -1;
       this.dpadAxisY = 0;
-    } else if (angleDeg < 0 && dist >= 22) {
+    } else if (angleDeg < 0 && dist >= 24) {
       this.dpadAxisX = 0;
       this.dpadAxisY = -1;
-    } else if (angleDeg > 0 && dist >= 22) {
+    } else if (angleDeg > 0 && dist >= 24) {
       this.dpadAxisX = 0;
       this.dpadAxisY = 1;
     } else {
@@ -461,63 +482,96 @@ export class TouchOverlayController {
         border-radius: 50%;
         pointer-events: auto;
         touch-action: none;
-        border: 2px solid rgba(190, 198, 200, 0.58);
-        background: radial-gradient(circle, rgba(24, 28, 32, 0.78), rgba(8, 10, 13, 0.9));
+        border: 2px solid rgba(154, 164, 170, 0.72);
+        box-shadow: inset 0 0 0 2px rgba(8, 10, 13, 0.85), 0 3px 10px rgba(0, 0, 0, 0.65);
+        background: radial-gradient(circle at 38% 32%, rgba(34, 40, 46, 0.88), rgba(10, 12, 16, 0.96));
         color: #E2E5E0;
-        opacity: var(--ct-idle-opacity, 0.3);
+        opacity: calc(var(--ct-idle-opacity, 0.3) + 0.16);
         display: flex;
-        flex-direction: column;
         align-items: center;
         justify-content: center;
         padding: 0;
         cursor: pointer;
-        transition: opacity 70ms ease, border-color 70ms ease, transform 60ms ease;
+        transition: opacity 70ms ease, border-color 70ms ease, box-shadow 70ms ease, transform 60ms ease;
+      }
+      .ct-btn::before {
+        content: '';
+        position: absolute;
+        inset: -12px;
+      }
+      .ct-ico {
+        width: 26px;
+        height: 26px;
+        pointer-events: none;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
       }
       .ct-btn.ct-pressed {
-        opacity: var(--ct-active-opacity, 0.7);
-        transform: scale(0.95);
-        border-color: #E6A14F;
+        opacity: var(--ct-active-opacity, 0.85);
+        transform: scale(0.93);
+        border-color: #C43B31;
+        box-shadow: 0 0 14px rgba(196, 59, 49, 0.75), inset 0 0 8px rgba(196, 59, 49, 0.35);
       }
+      .ct-btn-lamp.ct-pressed,
       .ct-btn.ct-charged {
-        border-color: #FFF2C2;
-        box-shadow: 0 0 12px rgba(232, 146, 58, 0.8);
-      }
-      .ct-btn-main {
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        line-height: 1.05;
-      }
-      .ct-btn-sub {
-        font-size: 8px;
-        opacity: 0.8;
-        letter-spacing: 0.2px;
-        margin-top: 2px;
+        border-color: #FFB347;
+        box-shadow: 0 0 14px rgba(232, 146, 58, 0.85), inset 0 0 8px rgba(255, 179, 71, 0.35);
       }
       .ct-btn-attack {
-        width: 68px;
-        height: 68px;
+        width: 66px;
+        height: 66px;
         right: 6px;
         bottom: 10px;
+        border-color: rgba(182, 62, 52, 0.78);
+        color: #F2D7D2;
       }
       .ct-btn-dodge {
-        width: 60px;
-        height: 60px;
-        right: 82px;
+        width: 58px;
+        height: 58px;
+        right: 84px;
         bottom: 58px;
       }
       .ct-btn-lamp {
-        width: 54px;
-        height: 54px;
-        right: 14px;
+        width: 52px;
+        height: 52px;
+        right: 16px;
         bottom: 112px;
+        border-color: rgba(209, 138, 62, 0.75);
+        color: #FFE4B5;
       }
       .ct-btn-jump {
         width: 52px;
         height: 52px;
-        right: 146px;
-        bottom: 6px;
-        opacity: calc(var(--ct-idle-opacity, 0.3) * 0.85);
+        right: 148px;
+        bottom: 8px;
+      }
+      .ct-btn-pickup {
+        width: 44px;
+        height: 44px;
+        right: 92px;
+        bottom: 128px;
+        border-radius: 6px;
+        transform: rotate(45deg);
+        opacity: 0.22;
+        border-color: rgba(154, 164, 170, 0.55);
+      }
+      .ct-btn-pickup .ct-ico-pickup {
+        transform: rotate(-45deg);
+        width: 22px;
+        height: 22px;
+      }
+      .ct-btn-pickup.ct-pickup-ready {
+        opacity: 0.92;
+        border-color: #FFB347;
+        color: #FFF2C2;
+        box-shadow: 0 0 14px rgba(255, 179, 71, 0.8), inset 0 0 8px rgba(255, 179, 71, 0.32);
+        animation: ctPickupPulse 1.15s ease-in-out infinite;
+      }
+      .ct-btn-pickup.ct-pressed {
+        transform: rotate(45deg) scale(0.92);
+      }
+      @keyframes ctPickupPulse {
+        0%, 100% { box-shadow: 0 0 10px rgba(255, 179, 71, 0.55); }
+        50% { box-shadow: 0 0 18px rgba(255, 210, 120, 0.95); }
       }
     `;
     document.head.appendChild(style);
