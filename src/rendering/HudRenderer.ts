@@ -215,12 +215,13 @@ export class HudRenderer {
     style: BannerStyle = 'ember',
     durationMs = 2800
   ): void {
+    const isDiscreet = style === 'sector';
     this.activeBanner = {
       title: title.toUpperCase(),
       subtitle,
       style,
       elapsedMs: 0,
-      durationMs
+      durationMs: isDiscreet ? Math.min(durationMs, 1700) : durationMs
     };
 
     const titleColor =
@@ -231,6 +232,13 @@ export class HudRenderer {
           : style === 'memory'
             ? PALETTE.BONE_PALE
             : PALETTE.PALE_PLASTER;
+
+    // Discreet top-center header for sectors (never blocks combat); solemn center band for major events
+    this.bannerContainer.setY(isDiscreet ? 22 : Math.round(this.viewportH * 0.4));
+    this.bannerTitle.setFontSize(isDiscreet ? '9px' : '14px');
+    this.bannerTitle.setY(isDiscreet ? -3 : -4);
+    this.bannerSubtitle.setFontSize(isDiscreet ? '6px' : '8px');
+    this.bannerSubtitle.setY(isDiscreet ? 7 : 11);
 
     this.bannerTitle.setText(this.activeBanner.title);
     this.bannerTitle.setColor(titleColor);
@@ -243,6 +251,15 @@ export class HudRenderer {
 
   private redrawBannerStrip(style: BannerStyle): void {
     this.bannerBg.clear();
+    if (style === 'sector') {
+      // Compact subtle underline only — NO full-width dark strip blocking gameplay
+      const lineW = 72;
+      const cx = Math.round(this.viewportW / 2);
+      this.bannerBg.fillStyle(PALETTE_INT.UI_FRAME, 0.55);
+      this.bannerBg.fillRect(cx - Math.floor(lineW / 2), 2, lineW, 1);
+      return;
+    }
+
     const stripH = 44;
     const halfH = Math.floor(stripH / 2);
     this.bannerBg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.78);
@@ -286,11 +303,11 @@ export class HudRenderer {
   update(state: HudState, dtSec: number): void {
     this.elapsedSec += dtSec;
 
-    // Auto-trigger solemn sector banner when entering a new named sector
+    // Auto-trigger discreet top-center sector header when entering a new named sector
     if (state.currentSectorName && state.currentSectorName !== this.lastSectorName) {
       this.lastSectorName = state.currentSectorName;
       if (!this.activeBanner || this.activeBanner.style === 'sector') {
-        this.showBanner(state.currentSectorName, state.currentSectorSubtitle, 'sector', 2400);
+        this.showBanner(state.currentSectorName, state.currentSectorSubtitle, 'sector', 1700);
       }
     }
 
@@ -498,7 +515,10 @@ export class HudRenderer {
     this.embersText.setPosition(originX, 52);
     this.promptText.setPosition(Math.round(width / 2), height - 66);
     this.bossContainer.setPosition(Math.round(width / 2), height - 44);
-    this.bannerContainer.setPosition(0, Math.round(height * 0.4));
+    this.bannerContainer.setPosition(
+      0,
+      this.activeBanner?.style === 'sector' ? 22 : Math.round(height * 0.4)
+    );
     this.bannerTitle.setX(Math.round(width / 2));
     this.bannerSubtitle.setX(Math.round(width / 2));
 

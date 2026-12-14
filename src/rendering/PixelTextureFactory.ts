@@ -1323,31 +1323,41 @@ export class PixelTextureFactory {
   }
 
   /**
-   * Jefe Final: EL SILBÓN — 3 Fases Monumentales (Slave Knight Gael / Bloodborne, 96x96, 12 frames).
-   * - Fase 1 (0..5): Encorvado bajo el peso del saco colosal de tela podrida/cadenas y huesos calcificados;
-   *   sombrero deformado que oculta el rostro en sombra absoluta (vapor helado al silbar + astas ramificadas).
-   * - Fase 2 (6): Estirado sobrenaturalmente rozando el tope del canvas (96 px), brazos esqueléticos y bordes en ceniza.
-   * - Staggered (7) y Muerte (8): Suelta el saco, cae de rodillas mirando al valle con el sombrero vacío deshaciéndose en ceniza blanca.
-   * - Conteo de Huesos (9): Agachado derramando huesos pálidos al concreto escarchado.
-   * - Fase 3 — Ceniza del Mandador (10..11): Espalda desgarrada mostrando surcos diagonales ardientes
-   *   (#FF7A2F / #FFB347 / #8C1D18) y estelas incandescentes en el barrido del saco.
+   * Jefe Final: EL SILBÓN — Rediseño Fiel al Arte Llanero-Gótico del Usuario (96x96, 12 frames).
+   * - Silueta extremadamente delgada, alargada y asimétrica (#0B0B0E + contorno frío #5A5E66).
+   * - Fase 1 (0..5): encorvado bajo el peso brutal del saco (un brazo agarrando el bulto al hombro;
+   *   brazo contrario larguísimo y esquelético cayendo casi hasta la rodilla sosteniendo un cráneo).
+   * - Sombrero deformado fusionado con gran cornamenta de venado + fetiches/huesecillos oscilantes;
+   *   bajo el ala vacío #0B0B0E con DOS ojos diminutos blanco brillante (#FFFFFF; carmesí #FF4D5A en Fase 3)
+   *   y mechones ralos de cabello cayendo por un costado.
+   * - Vestimenta llanera decadente: pantalón remangado raído gris ceniza (#8F9399), pantorrillas con
+   *   vendas sucias (#C8C2B8) y alpargatas gastadas; saco enorme fundido con la espalda oscura,
+   *   rasgado abajo mostrando cráneos y fémures en blanco hueso (#C8C2B8) + polvo fino cayendo.
+   * - Fases 2 y 3 (6, 10..11): endereza la columna y estira extremidades hasta el tope del canvas (96 px).
+   * - Fase 3 (El Mandador, 10..11): espalda y borde del saco agrietados con surcos diagonales ardientes
+   *   (#FF7A2F, #FFB347, #8C1D18) y chispas de ceniza.
    */
   private static generateBossMachinistSheet(scene: Phaser.Scene): void {
     const fw = 96;
     const fh = 96;
     const totalFrames = 12;
-    const FROST_WHITE = '#EEF2F4';
-    const INK_DARK = '#14191F';
+    const INK_VOID = '#0B0B0E';
+    const COLD_RIM = '#5A5E66';
+    const PANT_ASH = '#8F9399';
+    const BONE_WHITE = '#C8C2B8';
+    const EYE_WHITE = '#FFFFFF';
+    const EYE_CRIMSON = '#FF4D5A';
     const WHIP_BRIGHT = '#FFB347';
     const WHIP_EMBER = '#FF7A2F';
     const WHIP_CRIMSON = '#8C1D18';
 
     this.createCanvas(scene, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, fw * totalFrames, fh, (pc, tex) => {
-      const drawSkull = (x: number, y: number, glow: boolean): void => {
-        pc.ellipse(x, y, 4.0, 3.6, glow ? FROST_WHITE : PALETTE.BONE_PALE);
-        pc.rect(x - 2, y + 2, 5, 2, PALETTE.ASH_MOTE);
-        pc.px(x - 2, y, PALETTE.ABYSS_VOID);
-        pc.px(x + 1, y, PALETTE.ABYSS_VOID);
+      const drawSkull = (x: number, y: number, highlight: boolean): void => {
+        pc.ellipse(x, y, 4.2, 3.8, highlight ? EYE_WHITE : BONE_WHITE);
+        pc.rect(x - 2, y + 2, 5, 2, PANT_ASH);
+        pc.px(x - 2, y, INK_VOID);
+        pc.px(x + 1, y, INK_VOID);
+        pc.px(x, y + 2, INK_VOID);
       };
 
       const drawSilbon = (
@@ -1367,24 +1377,20 @@ export class PixelTextureFactory {
         const sway = opts.sway ?? 0;
 
         if (opts.dead) {
-          // Drops bone sack on left, kneels facing valley, empty hat on ground dissolving in white ash
-          pc.ellipse(cx - 22, baseY - 7, 13, 7, PALETTE.ASH_MOTE);
+          // Drops bone sack, kneels facing valley, empty antlered hat dissolving in white ash
+          pc.ellipse(cx - 22, baseY - 7, 13, 7, BONE_WHITE);
           drawSkull(cx - 26, baseY - 9, false);
           drawSkull(cx - 17, baseY - 6, false);
-          pc.line(cx - 32, baseY - 3, cx - 10, baseY - 2, PALETTE.BONE_PALE, 2);
-          // Kneeling gaunt silhouette facing right (toward valley)
-          pc.ellipse(cx + 4, baseY - 14, 10, 13, INK_DARK);
-          pc.ellipse(cx + 6, baseY - 29, 4.5, 4.5, PALETTE.ABYSS_VOID);
-          pc.line(cx + 3, baseY - 20, cx + 14, baseY - 5, PALETTE.BONE_PALE, 2);
-          // Empty wide-brimmed hat resting on ground dissolving in white ash
-          pc.rect(cx + 18, baseY - 4, 22, 3, PALETTE.ABYSS_VOID);
-          pc.rect(cx + 25, baseY - 10, 8, 6, INK_DARK);
-          pc.applyOutline(ox, 0, fw, fh, PALETTE.ABYSS_VOID);
-          // Rising white ash threads dissolving hat & shoulders
-          pc.line(cx + 28, baseY - 12, cx + 31, baseY - 28, FROST_WHITE);
-          pc.px(cx + 24, baseY - 16, PALETTE.BONE_PALE);
-          pc.px(cx + 8, baseY - 38, FROST_WHITE);
-          pc.px(cx + 12, baseY - 44, PALETTE.BONE_PALE);
+          pc.line(cx - 32, baseY - 3, cx - 10, baseY - 2, BONE_WHITE, 2);
+          pc.ellipse(cx + 4, baseY - 14, 9, 13, INK_VOID);
+          pc.ellipse(cx + 6, baseY - 29, 4.2, 4.2, INK_VOID);
+          pc.line(cx + 3, baseY - 20, cx + 14, baseY - 5, BONE_WHITE, 2);
+          pc.rect(cx + 18, baseY - 4, 22, 3, INK_VOID);
+          pc.rect(cx + 25, baseY - 10, 8, 6, INK_VOID);
+          pc.applyOutline(ox, 0, fw, fh, INK_VOID);
+          pc.line(cx + 28, baseY - 12, cx + 31, baseY - 28, EYE_WHITE);
+          pc.px(cx + 24, baseY - 16, BONE_WHITE);
+          pc.px(cx + 8, baseY - 38, EYE_WHITE);
           return;
         }
 
@@ -1393,94 +1399,124 @@ export class PixelTextureFactory {
         const isPhase2 = pose === 'phase2';
         const isPhase3 = pose === 'phase3' || pose === 'phase3_attack';
         const isCount = pose === 'count';
+        const isStretched = isPhase2 || isPhase3;
 
-        // Phase 2 stretches unnaturally tall nearly touching top of 96px canvas; Count crouches low
-        const stretchY = isPhase2 ? -12 : isCount ? 18 : 0;
+        // Phase 2 & 3 straighten spine & stretch limbs to top of 96px canvas; Phase 1 hunched under brutal sack weight
+        const stretchY = isStretched ? -10 : isCount ? 18 : 0;
         const headTiltX =
-          pose === 'telegraph' ? -5 : pose === 'stagger' ? -6 : pose === 'attack' || pose === 'phase3_attack' ? 6 : 0;
-        const headY = Math.max(16, baseY - 68 + bob + stretchY + (pose === 'telegraph' ? -2 : 0));
-        const headX = cx - 4 + headTiltX;
+          pose === 'telegraph' ? -5 : pose === 'stagger' ? -6 : pose === 'attack' || pose === 'phase3_attack' ? 5 : 0;
+        const headY = Math.max(17, baseY - 68 + bob + stretchY + (pose === 'telegraph' ? -2 : 0));
+        const headX = cx - (isStretched ? 1 : 6) + headTiltX;
         const torsoY = baseY - 58 + bob + stretchY;
 
-        // 1. Thin dirty-bandaged legs
-        const drawLeg = (hx: number, fx: number): void => {
-          const legTop = isCount ? baseY - 20 : baseY - 32 + Math.round(stretchY * 0.5);
+        // 1. Decadent Llanero Legs: rolled-up tattered ash-gray trousers (#8F9399), dirty bandaged calves (#C8C2B8), worn alpargatas
+        const drawLlaneroLeg = (hx: number, fx: number): void => {
+          const legTop = isCount ? baseY - 20 : baseY - 34 + Math.round(stretchY * 0.45);
           const kx = Math.round((hx + fx) / 2) + (isCount ? 5 : 2);
-          const ky = isCount ? baseY - 10 : baseY - 16 + Math.round(stretchY * 0.3);
-          pc.line(hx, legTop, kx, ky, INK_DARK, 5);
-          pc.line(kx, ky, fx, baseY - 4, PALETTE.BONE_PALE, 3);
-          pc.rect(fx - 3, baseY - 4, 10, 3, PALETTE.ASH_MOTE);
+          const ky = isCount ? baseY - 10 : baseY - 17 + Math.round(stretchY * 0.25);
+          // Rolled-up tattered ash-gray trouser thigh (#8F9399)
+          pc.line(hx, legTop, kx, ky, INK_VOID, 5);
+          pc.line(hx + 1, legTop + 3, kx, ky, PANT_ASH, 4);
+          pc.px(kx - 2, ky, PANT_ASH); // rolled cuff
+          // Thin dirty bandaged calf (#C8C2B8)
+          pc.line(kx, ky + 1, fx, baseY - 4, BONE_WHITE, 2);
+          for (let by = ky + 2; by < baseY - 5; by += 3) {
+            pc.px(Math.round(kx + ((fx - kx) * (by - ky)) / Math.max(1, baseY - 4 - ky)), by, COLD_RIM);
+          }
+          // Worn pointed alpargata shoe
+          pc.rect(fx - 3, baseY - 4, 10, 3, BONE_WHITE);
+          pc.rect(fx - 2, baseY - 2, 8, 1, PANT_ASH);
+          pc.rect(fx - 3, baseY - 1, 10, 1, INK_VOID);
         };
-        drawLeg(cx - 5, cx - 10 - stride);
-        drawLeg(cx + 5, cx + 8 + stride);
+        drawLlaneroLeg(cx - 5, cx - 10 - stride);
+        drawLlaneroLeg(cx + 4, cx + 8 + stride);
 
-        // 2. Colossal rotting cloth & chained bone-sack slung over hunched back
-        const sackX = cx - 17 + (pose === 'attack' || pose === 'phase3_attack' ? 10 : 0);
-        const sackY = torsoY + (isCount ? 12 : 18);
-        pc.ellipse(cx - 8, torsoY + 11, 14, 16, INK_DARK);
-        pc.ellipse(sackX, sackY, 15, 17, PALETTE.CONCRETE_MID);
-        pc.ellipse(sackX - 2, sackY + 2, 12, 13, PALETTE.BONE_PALE);
-        // Rusted chain binding sack
-        pc.line(sackX - 12, sackY - 6, sackX + 10, sackY + 8, PALETTE.OXIDE_MID, 2);
-        pc.line(sackX - 11, sackY - 6, sackX + 10, sackY + 7, PALETTE.PALE_PLASTER, 1);
-        drawSkull(sackX - 4, sackY - 3, isPhase2 || isPhase3);
-        drawSkull(sackX + 4, sackY + 3, isPhase2 || isPhase3);
-        pc.line(sackX - 8, sackY + 6, sackX - 10, sackY + 20, FROST_WHITE, 2);
-        pc.circle(sackX - 10, sackY + 20, 2, FROST_WHITE);
+        // 2. Enormous Bone-Sack fused with dark hunched back (#0B0B0E), torn at bottom revealing #C8C2B8 skulls & femurs
+        const sackX = cx - 17 + (pose === 'attack' || pose === 'phase3_attack' ? 11 : 0);
+        const sackY = torsoY + (isCount ? 12 : 20);
+        // Dark ink hump fused seamlessly into upper sack
+        pc.ellipse(cx - 8, torsoY + 10, 14, 15, INK_VOID);
+        pc.ellipse(sackX + 2, sackY - 6, 14, 12, INK_VOID);
+        // Torn lower half overflowing with high-contrast pale bone (#C8C2B8) for 6" mobile combat readability
+        pc.ellipse(sackX - 1, sackY + 4, 14, 14, BONE_WHITE);
+        pc.ellipse(sackX + 2, sackY + 6, 11, 10, PANT_ASH);
+        // High-contrast skulls, ribs & dangling femur
+        drawSkull(sackX - 4, sackY + 1, isStretched);
+        drawSkull(sackX + 4, sackY + 6, isStretched);
+        pc.line(sackX - 8, sackY + 9, sackX - 10, sackY + 23, BONE_WHITE, 2);
+        pc.circle(sackX - 10, sackY + 23, 2, EYE_WHITE);
+        pc.line(sackX + 1, sackY + 11, sackX + 5, sackY + 21, BONE_WHITE, 1);
+        // Fine bone dust falling from sack
+        pc.px(sackX - 5, sackY + 24 + (idx % 3), BONE_WHITE);
+        pc.px(sackX + 3, sackY + 25 - (idx % 2), PANT_ASH);
 
-        // 3. Gaunt hunched torso — Phase 3 tears back open showing burning diagonal Mandador whip scars!
-        pc.ellipse(cx + 1, torsoY + 16, 9, isPhase2 ? 22 : 17, INK_DARK);
+        // 3. Extremely thin, gaunt ink-black torso (#0B0B0E) with subtle cold rim (#5A5E66)
+        pc.ellipse(cx, torsoY + 15, 7, isStretched ? 21 : 16, INK_VOID);
+        pc.line(cx + 6, torsoY + 4, cx + 5, torsoY + (isStretched ? 32 : 25), COLD_RIM);
+
+        // Rear arm gripping the sack strap over his shoulder (exact illustration pose!)
+        pc.line(cx - 2, torsoY + 7, cx - 10, torsoY + 21, INK_VOID, 2);
+        pc.line(cx - 10, torsoY + 21, cx - 7, torsoY + 7, INK_VOID, 2);
+        pc.px(cx - 7, torsoY + 6, COLD_RIM); // hand gripping sack strap
+
+        // Phase 3 (El Mandador): cracked back & sack rim burning with diagonal whip furrows
         if (isPhase3) {
-          // Burning diagonal whip furrows ("marcas del mandador") glowing across torn back
-          pc.line(cx - 10, torsoY + 4, cx + 5, torsoY + 16, WHIP_CRIMSON, 4);
-          pc.line(cx - 9, torsoY + 5, cx + 4, torsoY + 15, WHIP_EMBER, 2);
-          pc.line(cx - 8, torsoY + 6, cx + 3, torsoY + 14, WHIP_BRIGHT, 1);
+          pc.line(cx - 12, torsoY + 3, cx + 4, torsoY + 15, WHIP_CRIMSON, 4);
+          pc.line(cx - 11, torsoY + 4, cx + 3, torsoY + 14, WHIP_EMBER, 2);
+          pc.line(cx - 10, torsoY + 5, cx + 2, torsoY + 13, WHIP_BRIGHT, 1);
 
-          pc.line(cx - 11, torsoY + 13, cx + 4, torsoY + 25, WHIP_CRIMSON, 4);
-          pc.line(cx - 10, torsoY + 14, cx + 3, torsoY + 24, WHIP_EMBER, 2);
-          pc.line(cx - 9, torsoY + 15, cx + 2, torsoY + 23, WHIP_BRIGHT, 1);
+          pc.line(cx - 13, torsoY + 12, cx + 3, torsoY + 24, WHIP_CRIMSON, 4);
+          pc.line(cx - 12, torsoY + 13, cx + 2, torsoY + 23, WHIP_EMBER, 2);
+          pc.line(cx - 11, torsoY + 14, cx + 1, torsoY + 22, WHIP_BRIGHT, 1);
         }
 
-        // 4. Head hidden in ABSOLUTE SHADOW beneath deformed wide-brimmed hat + dark antlers
-        pc.ellipse(headX, headY + 4, 5, 5, PALETTE.ABYSS_VOID);
-        // Face completely hidden in shadow (only faint frost breath on whistle / burning slit in Phase 3)
-        if (isPhase3) {
-          pc.px(headX + 2, headY + 4, WHIP_BRIGHT);
-          pc.px(headX + 4, headY + 4, WHIP_EMBER);
-        } else if (pose === 'telegraph' || isPhase2) {
-          // Cold frost breath mist escaping beneath the hat brim while whistling
-          pc.px(headX + 5, headY + 6, FROST_WHITE);
-          pc.px(headX + 8, headY + 5, PALETTE.BONE_PALE);
-        }
+        // 4. Head: coal-black void (#0B0B0E) + TWO tiny bright eyes (#FFFFFF -> #FF4D5A in Phase 3) + sparse hair strands
+        pc.ellipse(headX, headY + 4, 4.8, 4.8, INK_VOID);
+        // Sparse ragged hair strands falling down one side of the face
+        pc.line(headX - 4, headY + 3, headX - 11, headY + 14, INK_VOID, 1);
+        pc.line(headX - 3, headY + 5, headX - 8, headY + 16, COLD_RIM, 1);
+        pc.line(headX - 1, headY + 6, headX - 5, headY + 15, INK_VOID, 1);
+        // TWO tiny piercing pinpoint eyes!
+        const eyeCol = isPhase3 ? EYE_CRIMSON : EYE_WHITE;
+        pc.px(headX + 1, headY + 4, eyeCol);
+        pc.px(headX + 4, headY + 4, eyeCol);
 
-        // Deformed wide-brimmed hat
-        pc.rect(headX - 18, headY - 1, 36, 3, PALETTE.ABYSS_VOID);
-        pc.rect(headX - 15, headY - 2, 29, 1, PALETTE.BRUTAL_SLATE);
-        pc.rect(headX - 5, headY - 9, 10, 8, PALETTE.ABYSS_VOID);
-        pc.rect(headX - 4, headY - 8, 8, 2, INK_DARK);
+        // Deformed wide-brimmed hat fused with large branching deer antlers
+        pc.rect(headX - 18, headY - 1, 36, 3, INK_VOID);
+        pc.rect(headX - 15, headY - 2, 30, 1, COLD_RIM);
+        pc.rect(headX - 5, headY - 10, 10, 9, INK_VOID);
+        pc.rect(headX - 4, headY - 9, 8, 1, COLD_RIM);
 
-        // Dark branching antlers + swaying chimes
         const aTopY = Math.max(8, headY - 6);
-        pc.line(headX - 3, aTopY, headX - 23, Math.max(2, aTopY - 12), PALETTE.ABYSS_VOID, 2);
-        pc.line(headX - 11, aTopY - 5, headX - 13, Math.max(1, aTopY - 13), PALETTE.ABYSS_VOID, 1);
-        pc.line(headX + 3, aTopY, headX + 23, Math.max(2, aTopY - 12), PALETTE.ABYSS_VOID, 2);
-        pc.line(headX + 11, aTopY - 5, headX + 13, Math.max(1, aTopY - 13), PALETTE.ABYSS_VOID, 1);
-        pc.line(headX - 23, Math.max(3, aTopY - 11), headX - 24 + sway, aTopY, PALETTE.ASH_MOTE, 1);
-        pc.line(headX + 23, Math.max(3, aTopY - 11), headX + 24 + sway, aTopY, PALETTE.ASH_MOTE, 1);
+        // Left branching antler
+        pc.line(headX - 3, aTopY, headX - 24, Math.max(2, aTopY - 13), INK_VOID, 2);
+        pc.line(headX - 24, Math.max(2, aTopY - 13), headX - 31, Math.max(1, aTopY - 19), INK_VOID, 1);
+        pc.line(headX - 11, aTopY - 5, headX - 13, Math.max(1, aTopY - 14), INK_VOID, 1);
+        pc.line(headX - 18, aTopY - 9, headX - 17, Math.max(1, aTopY - 16), INK_VOID, 1);
+        // Right branching antler
+        pc.line(headX + 3, aTopY, headX + 24, Math.max(2, aTopY - 13), INK_VOID, 2);
+        pc.line(headX + 24, Math.max(2, aTopY - 13), headX + 31, Math.max(1, aTopY - 19), INK_VOID, 1);
+        pc.line(headX + 11, aTopY - 5, headX + 13, Math.max(1, aTopY - 14), INK_VOID, 1);
+        pc.line(headX + 18, aTopY - 9, headX + 17, Math.max(1, aTopY - 16), INK_VOID, 1);
 
-        // 5. Bandaged Elongated Arms & Pose Action
+        // Tiny swaying fetishes / bone charms dangling from antlers
+        pc.line(headX - 24, Math.max(3, aTopY - 12), headX - 25 + sway, aTopY + 1, COLD_RIM, 1);
+        pc.rect(headX - 26 + sway, aTopY, 2, 4, BONE_WHITE);
+        pc.line(headX + 24, Math.max(3, aTopY - 12), headX + 25 + sway, aTopY + 1, COLD_RIM, 1);
+        pc.rect(headX + 23 + sway, aTopY - 1, 4, 6, INK_VOID);
+        pc.px(headX + 24 + sway, aTopY, BONE_WHITE);
+
+        // 5. Disproportionately Long Skeletal Opposite Arm clutching a Skull almost to the knee!
         if (isCount) {
-          // Conteo de Huesos: crouched pouring pale calcified bones onto frosted floor
-          pc.line(cx + 3, torsoY + 12, cx + 16, baseY - 12, PALETTE.BONE_PALE, 3);
-          pc.line(cx - 2, torsoY + 12, cx + 10, baseY - 10, PALETTE.ASH_MOTE, 3);
+          pc.line(cx + 3, torsoY + 12, cx + 16, baseY - 12, INK_VOID, 2);
+          pc.line(cx - 2, torsoY + 12, cx + 10, baseY - 10, COLD_RIM, 2);
           drawSkull(cx + 19, baseY - 5, true);
-          pc.line(cx + 8, baseY - 3, cx + 26, baseY - 2, FROST_WHITE, 2);
-          pc.px(cx + 15, baseY - 9, FROST_WHITE);
-          pc.px(cx + 22, baseY - 8, PALETTE.BONE_PALE);
+          pc.line(cx + 8, baseY - 3, cx + 26, baseY - 2, BONE_WHITE, 2);
+          pc.px(cx + 15, baseY - 9, EYE_WHITE);
         } else if (pose === 'attack' || pose === 'phase3_attack') {
-          pc.line(cx + 4, torsoY + 12, cx + 38, torsoY + 22, PALETTE.BONE_PALE, 3);
+          pc.line(cx + 4, torsoY + 12, cx + 38, torsoY + 22, INK_VOID, 3);
           drawSkull(cx + 40, torsoY + 22, true);
-          pc.applyOutline(ox, 0, fw, fh, PALETTE.ABYSS_VOID);
+          pc.applyOutline(ox, 0, fw, fh, COLD_RIM);
           pc.crescentArc(
             cx + 8,
             torsoY + 14,
@@ -1488,36 +1524,38 @@ export class PixelTextureFactory {
             11,
             -Math.PI * 0.74,
             Math.PI * 0.28,
-            isPhase3 ? WHIP_BRIGHT : FROST_WHITE,
-            isPhase3 ? WHIP_EMBER : PALETTE.BONE_PALE,
-            isPhase3 ? WHIP_CRIMSON : PALETTE.ASH_MOTE,
+            isPhase3 ? WHIP_BRIGHT : EYE_WHITE,
+            isPhase3 ? WHIP_EMBER : BONE_WHITE,
+            isPhase3 ? WHIP_CRIMSON : PANT_ASH,
             ox + 1,
             ox + fw - 2
           );
           return;
         } else if (pose === 'telegraph') {
-          pc.line(cx + 2, torsoY + 10, cx - 14, torsoY - 8, PALETTE.BONE_PALE, 3);
+          pc.line(cx + 2, torsoY + 10, cx - 14, torsoY - 8, INK_VOID, 2);
           drawSkull(cx - 16, torsoY - 10, true);
-          pc.applyOutline(ox, 0, fw, fh, PALETTE.ABYSS_VOID);
-          pc.crescentArc(headX + 7, headY + 5, 11, 2, -Math.PI * 0.35, Math.PI * 0.35, FROST_WHITE, PALETTE.BONE_PALE, PALETTE.FOG_VEIL, ox + 1, ox + fw - 2);
-          pc.crescentArc(headX + 11, headY + 5, 17, 1, -Math.PI * 0.3, Math.PI * 0.3, PALETTE.BONE_PALE, PALETTE.ASH_MOTE, PALETTE.FOG_VEIL, ox + 1, ox + fw - 2);
+          pc.applyOutline(ox, 0, fw, fh, COLD_RIM);
+          pc.crescentArc(headX + 7, headY + 5, 11, 2, -Math.PI * 0.35, Math.PI * 0.35, EYE_WHITE, BONE_WHITE, COLD_RIM, ox + 1, ox + fw - 2);
+          pc.crescentArc(headX + 11, headY + 5, 17, 1, -Math.PI * 0.3, Math.PI * 0.3, BONE_WHITE, PANT_ASH, COLD_RIM, ox + 1, ox + fw - 2);
           return;
         } else {
-          // Bandaged elongated dangling arm clutching skull
-          const armDrop = isPhase2 ? 42 : 34;
-          pc.line(cx + 4, torsoY + 16, cx + 18, torsoY + 22, INK_DARK, 3);
-          pc.line(cx + 18, torsoY + 22, cx + 22 + sway, torsoY + armDrop, PALETTE.BONE_PALE, 3);
-          drawSkull(cx + 22 + sway, torsoY + armDrop + 4, isPhase2 || isPhase3);
+          // Disproportionately long skeletal arm dropping almost to knee height holding a pale skull!
+          const elbowX = cx + 17;
+          const elbowY = torsoY + 24;
+          const handX = cx + 21 + sway;
+          const handY = Math.min(baseY - 18, torsoY + (isStretched ? 46 : 38));
+          pc.line(cx + 3, torsoY + 18, elbowX, elbowY, INK_VOID, 2);
+          pc.line(elbowX, elbowY, handX, handY, INK_VOID, 2);
+          drawSkull(handX, handY + 4, isStretched);
         }
 
-        pc.applyOutline(ox, 0, fw, fh, PALETTE.ABYSS_VOID);
+        // Subtle cold #5A5E66 rim outline around silhouette so pitch-black figure pops against dark Caracas backgrounds!
+        pc.applyOutline(ox, 0, fw, fh, COLD_RIM);
 
-        // Phase 2 ash-blurred aura / Phase 3 burning embers
         if (isPhase2) {
-          pc.px(cx - 26, torsoY + 10, FROST_WHITE);
-          pc.px(cx + 25, torsoY + 8, PALETTE.BONE_PALE);
-          pc.px(cx - 20, torsoY + 28, PALETTE.ASH_MOTE);
-          pc.px(cx + 20, headY + 4, FROST_WHITE);
+          pc.px(cx - 26, torsoY + 10, EYE_WHITE);
+          pc.px(cx + 25, torsoY + 8, BONE_WHITE);
+          pc.px(cx + 20, headY + 4, EYE_WHITE);
         } else if (isPhase3) {
           pc.rect(cx - 24, torsoY + 6, 2, 2, WHIP_BRIGHT);
           pc.px(cx + 22, torsoY + 4, WHIP_EMBER);

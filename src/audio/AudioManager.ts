@@ -50,6 +50,8 @@ export interface PlaySfxOptions {
   pitchScale?: number;
   /** Omite el cooldown anti-metralleta para este disparo. */
   ignoreCooldown?: boolean;
+  /** Si es true, reproduce la duración completa del MP3 del silbido (ej. entrada a la arena). */
+  fullLength?: boolean;
 }
 
 export interface AudioManagerOptions {
@@ -322,6 +324,7 @@ export class AudioManager {
       if (this.unlocked && this.synth) {
         const zone = this.getZoneConfig(this.currentZone);
         this.synth.startAmbience(zone);
+        void this.synth.preloadSilbonWhistle();
         if (this.bossMusicState !== 'off' && zone.musicAllowed) {
           this.synth.setBossMusicState(this.bossMusicState);
         }
@@ -547,6 +550,7 @@ export class AudioManager {
       volume: clamp(options.volume ?? 1.0, 0, 1.5),
       pan,
       pitchScale: options.pitchScale ?? 1.0,
+      fullLength: options.fullLength,
     });
 
     this.lastPlayedAtMs.set('silbon_whistle_far', now);

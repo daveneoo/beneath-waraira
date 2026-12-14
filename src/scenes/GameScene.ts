@@ -580,7 +580,9 @@ export class GameScene extends Phaser.Scene {
       alive: !this.isDying,
       crouching: this.playerFSM.getState() === 'Crouch',
       inShallowWater: playerInShallowWater,
-      inWaterOrLowScaffold: playerLowOverCanal
+      inWaterOrLowScaffold: playerLowOverCanal,
+      isClimbing: this.playerFSM.getState() === 'Climb',
+      activeLadderX: this.activeLadder ? this.activeLadder.centerX : null
     };
 
     const playerHurtbox = this.getPlayerHurtbox();
@@ -1907,14 +1909,20 @@ export class GameScene extends Phaser.Scene {
       this.playerSprite.play(animKey, true);
     }
 
-    if (this.playerHurtFlashMs > 0) {
-      this.playerSprite.setTintFill(PALETTE_INT.BLOOD_FRESH);
-    } else if (this.playerFSM.isParryActive()) {
-      this.playerSprite.setTint(PALETTE_INT.SPARK_CORE);
-    } else if (this.playerFSM.isChargingHeavy()) {
-      this.playerSprite.setTint(PALETTE_INT.FIRE_GOLD);
+    if (state === 'DodgeRoll' && this.playerFSM.isInvulnerable()) {
+      this.playerSprite.setAlpha(0.52);
+      this.playerSprite.setTint(0xdce8f2);
     } else {
-      this.playerSprite.clearTint();
+      this.playerSprite.setAlpha(1);
+      if (this.playerHurtFlashMs > 0) {
+        this.playerSprite.setTintFill(PALETTE_INT.BLOOD_FRESH);
+      } else if (this.playerFSM.isParryActive()) {
+        this.playerSprite.setTint(PALETTE_INT.SPARK_CORE);
+      } else if (this.playerFSM.isChargingHeavy()) {
+        this.playerSprite.setTint(PALETTE_INT.FIRE_GOLD);
+      } else {
+        this.playerSprite.clearTint();
+      }
     }
   }
 
@@ -2852,7 +2860,7 @@ export class GameScene extends Phaser.Scene {
   private stepCrimsonOrbs(dtSec: number, playerHurtbox: Rect): void {
     const dtMs = dtSec * 1000;
     const parryActive = this.playerFSM.isParryActive();
-    const invuln = this.playerFSM.isInvulnerable();
+    const invuln = this.playerFSM.isInvulnerable(this.combat.getWeaponFrameData(this.equippedWeaponId));
 
     for (const orb of this.crimsonOrbs) {
       if (!orb.active) continue;
@@ -2952,14 +2960,38 @@ export class GameScene extends Phaser.Scene {
       }
     };
 
+    const drawTelegraphStar = (x: number, y: number): void => {
+      const sx = Math.round(x);
+      const sy = Math.round(y);
+      const pulse = Math.sin(this.time.now * 0.025) > 0 ? 1 : 0;
+      const arm = 5 + pulse;
+      // Outer crimson-amber star rays (✦)
+      g.fillStyle(0xff4d5a, 0.95);
+      g.fillRect(sx - arm, sy - 1, arm * 2 + 1, 3);
+      g.fillRect(sx - 1, sy - arm, 3, arm * 2 + 1);
+      // Warm amber inner diamond
+      g.fillStyle(0xffb347, 1);
+      g.fillRect(sx - 3, sy - 1, 7, 3);
+      g.fillRect(sx - 1, sy - 3, 3, 7);
+      // Bright white-gold core
+      g.fillStyle(0xfff2c2, 1);
+      g.fillRect(sx - 1, sy - 1, 3, 3);
+    };
+
     for (const h of this.hollowedActors) {
       if (h.alive && h.hp < h.maxHp) drawBar(h.x, h.y - 40, h.hp / h.maxHp, false);
+      if (h.alive && h.fsm.getState() === 'Telegraph') drawTelegraphStar(h.x, h.y - 47);
     }
     for (const m of this.maranaActors) {
       if (m.alive && m.hp < m.maxHp) drawBar(m.x, m.y - 26, m.hp / m.maxHp, false);
+      if (m.isTelegraphing()) drawTelegraphStar(m.x, m.y - 33);
     }
     for (const a of this.animaActors) {
       if (a.alive) drawBar(a.x, a.y - 24, a.hp / a.maxHp, true);
+      if (a.isTelegraphing()) drawTelegraphStar(a.x, a.y - 31);
+    }
+    if (this.bossActor && this.bossActor.alive && this.bossActor.state === 'Telegraph') {
+      drawTelegraphStar(this.bossActor.x, this.bossActor.y - 72);
     }
 
     // Floating golden "!" diamond above nearest interactable (pickup / barrel / shortcut)

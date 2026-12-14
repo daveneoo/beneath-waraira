@@ -88,13 +88,15 @@ export class CombatSystem {
     origin: Vec2,
     facing: Direction,
     reachPx: number,
-    heightPx = 24
+    heightPx = 30
   ): Rect {
+    const generousReach = reachPx + 8;
+    const generousHeight = heightPx + 6;
     return {
-      x: facing === 1 ? origin.x : origin.x - reachPx,
-      y: origin.y - heightPx * 0.5,
-      w: reachPx,
-      h: heightPx
+      x: facing === 1 ? origin.x - 2 : origin.x - generousReach + 2,
+      y: origin.y - generousHeight * 0.5,
+      w: generousReach,
+      h: generousHeight
     };
   }
 

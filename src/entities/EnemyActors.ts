@@ -19,6 +19,8 @@ export interface PlayerSnapshotForAI {
   crouching: boolean;
   inShallowWater: boolean;
   inWaterOrLowScaffold: boolean;
+  isClimbing: boolean;
+  activeLadderX: number | null;
 }
 
 /**
@@ -157,6 +159,12 @@ export class HollowedActor {
       this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
     }
 
+    const ladderRetreatActive =
+      this.alive &&
+      player.isClimbing &&
+      player.activeLadderX !== null &&
+      Math.abs(this.x - player.activeLadderX) < 42;
+
     const ctx: HollowedStepContext = {
       enemyX: this.x,
       enemyY: this.y - 16,
@@ -164,7 +172,7 @@ export class HollowedActor {
       patrolMaxX: this.patrolMaxPx,
       playerX: player.x,
       playerY: player.y - 14,
-      playerAlive: player.alive,
+      playerAlive: player.alive && !ladderRetreatActive,
       playerCrouching: player.crouching,
       playerInShallowWater: player.inShallowWater,
       hasLineOfSight: world.hasLineOfSight(this.x, this.y - 16, player.x, player.y - 14),
@@ -180,16 +188,28 @@ export class HollowedActor {
     }
 
     if (this.alive) {
+      let targetVx = out.desiredVelocityX;
+      // Fair ladder AI: step back >= 34 px from ladder mouth while player climbs
+      if (player.isClimbing && player.activeLadderX !== null) {
+        const dxLadder = this.x - player.activeLadderX;
+        if (Math.abs(dxLadder) < 34) {
+          const awayDir: Direction = dxLadder >= 0 ? 1 : -1;
+          targetVx = awayDir * 44;
+        } else if (Math.abs(dxLadder) < 42 && Math.sign(targetVx) === -Math.sign(dxLadder)) {
+          targetVx = 0;
+        }
+      }
+
       // Blend knockback decay with FSM desired velocity
-      if (Math.abs(this.vx - out.desiredVelocityX) > 4) {
+      if (Math.abs(this.vx - targetVx) > 4) {
         const decel = COMBAT_CONSTANTS.KNOCKBACK_DECAY_PX * dtSec;
-        if (this.vx > out.desiredVelocityX) {
-          this.vx = Math.max(out.desiredVelocityX, this.vx - decel);
+        if (this.vx > targetVx) {
+          this.vx = Math.max(targetVx, this.vx - decel);
         } else {
-          this.vx = Math.min(out.desiredVelocityX, this.vx + decel);
+          this.vx = Math.min(targetVx, this.vx + decel);
         }
       } else {
-        this.vx = out.desiredVelocityX;
+        this.vx = targetVx;
       }
 
       // Prevent walking off deep water ledges
@@ -218,16 +238,17 @@ export class HollowedActor {
 
     this.syncVisuals(out.canonicalState, out.facing, out.parriedOpenForRiposte);
 
-    if (!this.alive || !out.attackActive) {
+    if (!this.alive || !out.attackActive || ladderRetreatActive) {
       return null;
     }
 
-    const reach = this.spec.attackRangePx ?? 26;
+    // Tighter enemy attack hitbox (-4 px margin) for zero phantom hits
+    const reach = Math.max(12, (this.spec.attackRangePx ?? 26) - 4);
     const hitbox: Rect = {
-      x: out.facing === 1 ? this.x : this.x - reach,
-      y: this.y - 26,
+      x: out.facing === 1 ? this.x + 2 : this.x - reach - 2,
+      y: this.y - 24,
       w: reach,
-      h: 22
+      h: 18
     };
 
     return {
@@ -487,10 +508,16 @@ export class RiverFaunaActor {
       return null;
     }
 
+    const hb = this.getHurtbox();
     return {
       attackerId: this.id,
       swingId: out.attackSwingId,
-      hitbox: this.getHurtbox(),
+      hitbox: {
+        x: hb.x + 2,
+        y: hb.y + 2,
+        w: Math.max(8, hb.w - 4),
+        h: Math.max(8, hb.h - 4)
+      },
       originX: this.x,
       damage: this.spec.damage,
       poiseDamage: this.spec.poiseDamage,
@@ -1050,7 +1077,7 @@ export class MachinistBossActor {
       };
     }
 
-    const reach =
+    const rawReach =
       this.currentMove === 'ember_lash_combo'
         ? 56
         : this.currentMove === 'bone_sack_sweep'
@@ -1058,6 +1085,7 @@ export class MachinistBossActor {
           : this.currentMove === 'gaunt_claw_reach'
             ? 46
             : 42;
+    const reach = Math.max(20, rawReach - 4);
     const dmg =
       this.currentMove === 'ember_lash_combo'
         ? 38
@@ -1071,10 +1099,10 @@ export class MachinistBossActor {
       attackerId: this.id,
       swingId: this.swingId,
       hitbox: {
-        x: this.facing === 1 ? this.x - 4 : this.x - reach + 4,
-        y: this.y - 54,
+        x: this.facing === 1 ? this.x - 2 : this.x - reach + 2,
+        y: this.y - 50,
         w: reach,
-        h: 50
+        h: 44
       },
       originX: this.x,
       damage: dmg,
@@ -1204,6 +1232,10 @@ export class MaranaActor {
       .setDepth(RENDER_DEPTHS.ENEMIES);
   }
 
+  public isTelegraphing(): boolean {
+    return this.alive && this.mode === 'telegraph';
+  }
+
   public getHurtbox(): Rect {
     return { x: this.x - 14, y: this.y - 20, w: 28, h: 20 };
   }
@@ -1257,7 +1289,23 @@ export class MaranaActor {
     const absDx = Math.abs(dx);
     let incoming: IncomingEnemyAttack | null = null;
 
-    if (this.mode === 'staggered' || this.mode === 'recover') {
+    const ladderGuard =
+      player.isClimbing &&
+      player.activeLadderX !== null &&
+      Math.abs(this.x - player.activeLadderX) < 42;
+
+    if (ladderGuard && player.activeLadderX !== null) {
+      const dxLadder = this.x - player.activeLadderX;
+      if (this.mode === 'telegraph' || this.mode === 'lunge') {
+        this.mode = 'patrol';
+      }
+      if (Math.abs(dxLadder) < 34) {
+        this.facing = dxLadder >= 0 ? 1 : -1;
+        this.vx = this.facing * 52;
+      } else {
+        this.vx = 0;
+      }
+    } else if (this.mode === 'staggered' || this.mode === 'recover') {
       this.timerMs -= dtMs;
       this.vx *= 0.85;
       if (this.timerMs <= 0) this.mode = 'patrol';
@@ -1289,7 +1337,7 @@ export class MaranaActor {
       incoming = {
         attackerId: this.id,
         swingId: this.swingId,
-        hitbox: { x: this.x + (this.facing === 1 ? -4 : -24), y: this.y - 20, w: 28, h: 18 },
+        hitbox: { x: this.x + (this.facing === 1 ? -2 : -22), y: this.y - 18, w: 24, h: 14 },
         damage: 18,
         poiseDamage: 16,
         parryable: true,
@@ -1386,6 +1434,10 @@ export class AnimaBrasaActor {
       .sprite(Math.round(this.x), Math.round(this.y), TEXTURE_KEYS.ANIMA_BRASA_SHEET, 0)
       .setOrigin(0.5, 0.5)
       .setDepth(RENDER_DEPTHS.ENEMIES);
+  }
+
+  public isTelegraphing(): boolean {
+    return this.alive && this.mode === 'charge';
   }
 
   public getHurtbox(): Rect {

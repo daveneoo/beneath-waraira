@@ -99,6 +99,8 @@ export interface SynthSfxOptions {
   pan?: number;
   pitchScale?: number;
   reverbSend?: number;
+  /** Si es true, reproduce la duración completa del MP3 (ej. entrada a la arena). */
+  fullLength?: boolean;
 }
 
 export interface VoiceHandle {
@@ -161,6 +163,11 @@ export class ProceduralAudioSynth {
   private readonly whiteBuffer: AudioBuffer;
   private readonly pinkBuffer: AudioBuffer;
   private readonly brownBuffer: AudioBuffer;
+
+  // MP3 real del silbido de El Silbón (carga perezosa segura; fallback al synth procedural)
+  private silbonWhistleBuffer: AudioBuffer | null = null;
+  private silbonWhistleLoadPromise: Promise<void> | null = null;
+  private activeSilbonWhistle: VoiceHandle | null = null;
 
   // Capas continuas del paisaje sonoro
   private ambienceStarted = false;
@@ -2326,10 +2333,49 @@ export class ProceduralAudioSynth {
   }
 
   /**
-   * EL SILBÓN — Silbido Auténtico Do–Re–Mi–Fa–Sol–La–Si con Paradoja Acústica Invertida:
-   * - `distanceNormalized` alto (0.8–1.0, LEJOS): ganancia ALTA, brillo abierto, eco amplio (seguro para curar).
-   * - `distanceNormalized` bajo (0.0–0.25, DETRÁS DE TI — PELIGRO MÁXIMO): ganancia BAJA, susurrado,
-   *   LPF tenso (~1.4 kHz) y ducking de música para cortar la respiración.
+   * Precarga asíncrona y segura del MP3 real del silbido de El Silbón (`./audio/silbon-whistle.mp3`).
+   * Si el entorno no es navegador (Node/Vitest) o la carga falla, mantiene fallback silencioso al synth Do–Si.
+   */
+  public preloadSilbonWhistle(url = './audio/silbon-whistle.mp3'): Promise<void> {
+    if (this.silbonWhistleBuffer || this.disposed) {
+      return Promise.resolve();
+    }
+    if (this.silbonWhistleLoadPromise) {
+      return this.silbonWhistleLoadPromise;
+    }
+    if (
+      typeof window === 'undefined' ||
+      typeof fetch !== 'function' ||
+      typeof this.ctx.decodeAudioData !== 'function'
+    ) {
+      return Promise.resolve();
+    }
+
+    this.silbonWhistleLoadPromise = (async () => {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) return;
+        const arrayBuffer = await response.arrayBuffer();
+        if (this.disposed) return;
+        const decoded = await this.ctx.decodeAudioData(arrayBuffer);
+        if (!this.disposed) {
+          this.silbonWhistleBuffer = decoded;
+        }
+      } catch {
+        // Fallback silencioso al sintetizador procedural Do–Si
+      }
+    })();
+
+    return this.silbonWhistleLoadPromise;
+  }
+
+  /**
+   * EL SILBÓN — Silbido Auténtico con Paradoja Acústica Invertida:
+   * Usa el MP3 real (`./audio/silbon-whistle.mp3`) si ya está decodificado; de lo contrario
+   * hace fallback transparente al sintetizador procedural Do5–Si5.
+   * - `distanceNormalized` alto (0.8–1.0, LEJOS): volumen claro (0.55–0.70), LPF abierto (6000 Hz) + eco amplio.
+   * - `distanceNormalized` bajo (0.0–0.25, DETRÁS DE TI — PELIGRO MÁXIMO): susurrado (0.16–0.22),
+   *   LPF tenso (1600 Hz) y ducking de música para cortar la respiración.
    */
   public playSilbonWhistle(
     distanceNormalized: number,
@@ -2339,14 +2385,73 @@ export class ProceduralAudioSynth {
     const volMul = clamp(options.volume ?? 1.0, 0, 1.5);
     const pan = clamp(options.pan ?? 0, -0.75, 0.75);
     const pitch = clamp(options.pitchScale ?? 1.0, 0.75, 1.25);
-
-    const dur = 1.65;
     const isDangerClose = d <= 0.3;
 
-    // Paradoja invertida: cuanto más cerca (d -> 0), más bajo, cerrado y susurrado suena
-    const invertedGain = (0.24 + d * 0.56) * volMul;
-    const lpfHz = 1380 + d * 4200; // ~1.4 kHz en peligro máximo -> ~5.6 kHz lejos
-    const reverbSend = 0.48 + d * 0.44; // eco amplio cavernoso lejos, más íntimo/tenso cerca
+    // Evita solapamiento si ya había un silbido sonando
+    if (this.activeSilbonWhistle) {
+      this.activeSilbonWhistle.stop(0.12);
+      this.activeSilbonWhistle = null;
+    }
+
+    // Si disponemos del MP3 real decodificado, reproducirlo con atenuación acústica invertida
+    if (this.silbonWhistleBuffer) {
+      const buffer = this.silbonWhistleBuffer;
+      const maxDur = options.fullLength ? buffer.duration : Math.min(buffer.duration, 3.6);
+      const dur = Math.max(0.5, maxDur);
+      const fadeOutSec = Math.min(0.35, dur * 0.25);
+
+      // d=0 -> 0.16, d=0.12 -> 0.19, d=0.25 -> 0.24, d=0.8 -> 0.56, d=1.0 -> 0.70
+      const invertedGain = (0.16 + Math.pow(d, 1.35) * 0.54) * volMul;
+      const lpfHz = 1600 + d * 4400; // 1600 Hz (detrás de ti) -> 6000 Hz (lejos)
+      const reverbSend = 0.42 + d * 0.44;
+
+      if (isDangerClose) {
+        this.triggerWhistleMusicDuck(Math.min(2400, Math.round(dur * 1000)));
+      }
+
+      const { now, out, sources } = this.beginVoice(
+        'combat_critical',
+        invertedGain,
+        pan,
+        reverbSend,
+      );
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      if (src.playbackRate) {
+        src.playbackRate.setValueAtTime(pitch, now);
+      }
+
+      const lpf = this.ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.setValueAtTime(lpfHz, now);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(EPSILON, now);
+      env.gain.linearRampToValueAtTime(1.0, now + 0.06);
+      env.gain.setValueAtTime(1.0, now + Math.max(0.08, dur - fadeOutSec));
+      env.gain.exponentialRampToValueAtTime(EPSILON, now + dur);
+
+      src.connect(lpf);
+      lpf.connect(env);
+      env.connect(out);
+
+      src.start(now, 0, dur + 0.02);
+      sources.push(src);
+
+      const handle = this.finishVoice(out, sources, dur);
+      this.activeSilbonWhistle = handle;
+      return handle;
+    }
+
+    // Dispara precarga en segundo plano si aún no se intentó (para próximas emboscadas)
+    void this.preloadSilbonWhistle();
+
+    // Fallback procedural Do5–Re5–Mi5–Fa5–Sol5–La5–Si5
+    const dur = 1.65;
+    const invertedGain = (0.18 + Math.pow(d, 1.3) * 0.54) * volMul;
+    const lpfHz = 1600 + d * 4400;
+    const reverbSend = 0.48 + d * 0.44;
 
     if (isDangerClose) {
       this.triggerWhistleMusicDuck(1550);
@@ -2400,7 +2505,6 @@ export class ProceduralAudioSynth {
         whistleOsc.frequency.exponentialRampToValueAtTime(freq, now + tStart);
         breathBp.frequency.exponentialRampToValueAtTime(freq * 1.18, now + tStart);
       }
-      // Leve caída espectral antes de pasar a la siguiente nota
       whistleOsc.frequency.exponentialRampToValueAtTime(freq * 0.986, now + droopTime);
     }
 
@@ -2432,7 +2536,9 @@ export class ProceduralAudioSynth {
     vibLfo.stop(now + dur + 0.03);
     sources.push(whistleOsc, vibLfo, breath);
 
-    return this.finishVoice(out, sources, dur);
+    const handle = this.finishVoice(out, sources, dur);
+    this.activeSilbonWhistle = handle;
+    return handle;
   }
 
   /**
@@ -3101,6 +3207,12 @@ export class ProceduralAudioSynth {
 
   public dispose(): void {
     this.disposed = true;
+    if (this.activeSilbonWhistle) {
+      this.activeSilbonWhistle.stop(0.02);
+      this.activeSilbonWhistle = null;
+    }
+    this.silbonWhistleBuffer = null;
+    this.silbonWhistleLoadPromise = null;
     if (this.dripTimer !== null) {
       clearTimeout(this.dripTimer);
       this.dripTimer = null;

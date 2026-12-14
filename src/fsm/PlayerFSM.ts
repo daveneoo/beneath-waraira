@@ -182,7 +182,8 @@ export class PlayerFSM {
   }
 
   /**
-   * True during DodgeRoll i-frames (f3..f16 = 14f), Riposte invuln, or post-hurt invuln.
+   * True during DodgeRoll i-frames (immediate from frame 0 when startup is 0 -> f0..f16 = 16f),
+   * Riposte invuln, or post-hurt invuln.
    */
   public isInvulnerable(weapon?: WeaponFrameData): boolean {
     if (this.postHurtInvulnFrames > 0) {
@@ -191,7 +192,10 @@ export class PlayerFSM {
     const state = this.fsm.getState();
     const f = this.fsm.getFramesInState();
     if (state === 'DodgeRoll') {
-      const start = COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + 1;
+      const start =
+        COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES === 0
+          ? 0
+          : COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + 1;
       const end = COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + COMBAT_CONSTANTS.DODGE_IFRAMES;
       return f >= start && f <= end;
     }
@@ -207,7 +211,10 @@ export class PlayerFSM {
       return false;
     }
     const f = this.fsm.getFramesInState();
-    const start = COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + 1;
+    const start =
+      COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES === 0
+        ? 0
+        : COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + 1;
     const end = COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES + COMBAT_CONSTANTS.DODGE_IFRAMES;
     return f >= start && f <= end;
   }
@@ -711,7 +718,8 @@ export class PlayerFSM {
       },
       onUpdate: (ctx, _dtMs, frames) => {
         // Roll-latch during startup (first 2 frames = 33 ms): if player pushed direction right after tap, convert to roll
-        if (frames <= COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES && ctx.input.moveX !== 0) {
+        const rollLatchFrames = Math.max(2, COMBAT_CONSTANTS.DODGE_STARTUP_FRAMES);
+        if (frames <= rollLatchFrames && ctx.input.moveX !== 0) {
           const diff = Math.max(0, COMBAT_CONSTANTS.DODGE_COST_ST - 12);
           ctx.stamina.forceDrain(diff);
           this.dodgeDirection = ctx.input.moveX;

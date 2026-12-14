@@ -222,14 +222,14 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
     expect(enemyTarget.hp).toBe(commuterCfg.hp - 68);
   });
 
-  it('grants 14f DodgeRoll i-frames (f3..f16) and exposes vulnerable recovery (f17..f26)', () => {
+  it('grants immediate 16f DodgeRoll i-frames (f0..f16) and exposes vulnerable recovery (f17..f26)', () => {
     const hitstop = new HitstopManager();
     const combat = new CombatSystem(hitstop);
     const stamina = new StaminaSystem(100);
     const buffer = new InputBuffer();
     const playerFSM = new PlayerFSM('Idle');
 
-    // Directional input + Dodge button => DodgeRoll
+    // Directional input + Dodge button => DodgeRoll with immediate frame-0 i-frames
     playerFSM.step(
       makePlayerCtx(stamina, buffer, combat, {
         input: makeInput({ moveX: 1, dodgeParryPressed: true })
@@ -237,15 +237,11 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
     );
     expect(playerFSM.getState()).toBe('DodgeRoll');
     expect(stamina.getCurrent()).toBe(78);
+    expect(playerFSM.isInvulnerable()).toBe(true);
 
-    // f1..f2 startup -> not yet invulnerable
-    playerFSM.step(makePlayerCtx(stamina, buffer, combat));
-    playerFSM.step(makePlayerCtx(stamina, buffer, combat));
-    expect(playerFSM.isInvulnerable()).toBe(false);
-
-    // f3..f16 -> 14 consecutive i-frames
+    // f1..f16 -> 16 consecutive i-frames
     let iframeCount = 0;
-    for (let i = 0; i < 14; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       playerFSM.step(makePlayerCtx(stamina, buffer, combat));
       if (playerFSM.isInvulnerable()) {
         iframeCount += 1;
@@ -261,7 +257,7 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
             poiseDamage: 40,
             parryable: false
           },
-          playerHurtbox: { x: 94, y: 86, w: 12, h: 28 },
+          playerHurtbox: { x: 94, y: 86, w: 10, h: 26 },
           playerHp: 100,
           playerFSM,
           playerStepCtx: makePlayerCtx(stamina, buffer, combat),
@@ -271,7 +267,7 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
         expect(res.damageTaken).toBe(0);
       }
     }
-    expect(iframeCount).toBe(14);
+    expect(iframeCount).toBe(16);
 
     // f17 -> vulnerable recovery
     playerFSM.step(makePlayerCtx(stamina, buffer, combat));
