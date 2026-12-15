@@ -140,7 +140,7 @@ class GameServicesRegistry {
     return (
       itemId === 'weapon_forged_rebar' ||
       itemId === 'weapon_notched_machete' ||
-      itemId === 'weapon_heavy_pipe'
+      itemId === 'weapon_heavy_pipe' || itemId === 'weapon_cana_bendita'
     );
   }
 
@@ -228,12 +228,12 @@ class GameServicesRegistry {
       '<div style="color:#E88B2E;font-family:Georgia,serif;letter-spacing:1px;margin-bottom:4px;">CONTROLES</div>',
       '<div><b>A/D · ←/→</b> Moverse</div>',
       '<div><b>W/↑ · E</b> Escalar / Interactuar</div>',
-      '<div><b>S/↓</b> Agacharse (sigilo)</div>',
+      '<div><b>S/↓</b> Agacharse / bajar escalera</div>',
       '<div><b>Espacio</b> Saltar (S+Esp bajar)</div>',
       '<div><b>J / Z</b> Tap Ligero · Hold Cargado</div>',
       '<div><b>K / X</b> Dir=Esquive · Neutro=Parry</div>',
       '<div><b>L / C</b> Lámpara ON/OFF</div>',
-      '<div><b>H / V</b> Beber Termo de Brasa</div>'
+      '<div><b>H / V</b> Beber Termo de Brasa · 1–4 Equipo</div>'
     ].join('');
 
     const syncMuteState = (): void => {

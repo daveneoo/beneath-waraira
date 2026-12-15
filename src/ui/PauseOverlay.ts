@@ -88,7 +88,12 @@ export class PauseOverlay {
 
     const weaponList = document.createElement('div');
     weaponList.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
-    for (const w of gameServices.lore.starterWeapons) {
+    const options: {id:string; name:string; tag:string}[] = [...gameServices.lore.starterWeapons];
+    if (ctx.collectedItemIds.has('weapon_cana_bendita')) {
+      options.push({id:'weapon_cana_bendita',name:'Caña Bendita',tag:'Luz · regeneración'});
+      weaponList.style.gridTemplateColumns='repeat(2,1fr)';
+    }
+    for (const w of options) {
       const wid = w.id as WeaponId;
       const active = wid === ctx.equippedWeaponId;
       const btn = document.createElement('button');

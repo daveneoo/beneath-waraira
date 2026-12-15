@@ -25,6 +25,7 @@ export interface PlayerStepContext {
   weapon: WeaponFrameData;
   isGrounded: boolean;
   onLadder: boolean;
+  canDescend?: boolean;
   canRiposte: boolean;
   thermosCharges: number;
   hp: number;
@@ -327,7 +328,7 @@ export class PlayerFSM {
     }
 
     // 2. Climb ladder if pressing Up while overlapping ladder
-    if (ctx.onLadder && input.moveY === -1) {
+    if (ctx.onLadder && (input.moveY === -1 || (ctx.canDescend && input.moveY === 1))) {
       this.fsm.transitionTo('Climb', ctx);
       return true;
     }

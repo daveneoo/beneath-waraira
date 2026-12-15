@@ -252,7 +252,7 @@ export class NameEngravingScene extends Phaser.Scene {
 
     // Compact Dark Souls III starter weapon selector (3 distinct weapons)
     let selectedWeaponId: WeaponId =
-      existingSave?.player.equippedWeaponId ?? 'weapon_forged_rebar';
+      existingSave?.player.equippedWeaponId === 'weapon_cana_bendita' ? 'weapon_forged_rebar' : existingSave?.player.equippedWeaponId ?? 'weapon_forged_rebar';
 
     const weaponSection = document.createElement('div');
     weaponSection.style.cssText = 'width:100%;margin-top:4px;';

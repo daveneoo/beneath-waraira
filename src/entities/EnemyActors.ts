@@ -58,6 +58,14 @@ export class HollowedActor {
     spec: EnemyArchetypeSpec,
     tileSize: number
   ) {
+    if (spawn.id === 'mini_remachador' || spawn.id === 'mini_campanera') {
+      const bell = spawn.id === 'mini_campanera';
+      spec = {...spec, name:bell?'La Campanera':'El Remachador', hp:bell?195:245,
+        poiseMax:bell?48:72, attackRangePx:bell?76:50, damage:bell?18:27,
+        patrolSpeedPx:18, chaseSpeedPx:bell?46:36, telegraphFrames:bell?48:43,
+        attackActiveFrames:8, attackRecoveryFrames:bell?52:68, embersReward:85,
+        hurtbox:{w:19,h:38}};
+    }
     this.id = spawn.id;
     this.spawn = spawn;
     this.spec = spec;
@@ -97,6 +105,7 @@ export class HollowedActor {
       .setOrigin(0.5, 1)
       .setDepth(RENDER_DEPTHS.ENEMIES);
 
+    if (spawn.id.startsWith('mini_')) this.sprite.setScale(1.32);
     if (spawn.type === 'hollowed_crawler') {
       // El Arrastrado: amenaza baja y encorvada
       this.sprite.setScale(1.04, 0.72);
@@ -113,6 +122,7 @@ export class HollowedActor {
 
   public toCombatTarget(): CombatTargetEnemy {
     return {
+      ashBound: this.id==='mini_campanera',
       id: this.id,
       hurtbox: this.getHurtbox(),
       hp: this.hp,
@@ -180,13 +190,14 @@ export class HollowedActor {
       playerAlive: player.alive && !ladderRetreatActive,
       playerCrouching: player.crouching,
       playerInShallowWater: player.inShallowWater,
-      hasLineOfSight: world.hasLineOfSight(this.x, this.y - 16, player.x, player.y - 14),
+      hasLineOfSight: Math.abs(this.x-player.x)<320 && Math.abs(this.y-player.y)<170 && world.hasLineOfSight(this.x, this.y - 16, player.x, player.y - 14),
       lampSystem: lamp,
       dtMs
     };
     this.lastCtx = ctx;
 
     const out = this.fsm.step(ctx);
+
 
     if (out.justAlerted) {
       gameEvents.emit('enemy:alerted', { enemyId: this.id, x: this.x, y: this.y - 18 });
@@ -247,6 +258,14 @@ export class HollowedActor {
       return null;
     }
 
+    // The guardian pulses extend to both sides, but the low stomp can be jumped.
+    if(this.id.startsWith('mini_')) {
+      const bell=this.id==='mini_campanera';
+      const radius=bell?(lamp.isOn()?52:82):54;
+      return {attackerId:this.id,swingId:out.attackSwingId,originX:this.x,
+        hitbox:{x:this.x-radius,y:this.y-(bell?33:10),w:radius*2,h:bell?33:10},
+        damage:this.spec.damage,poiseDamage:this.spec.poiseDamage,parryable:bell};
+    }
     // Tighter enemy attack hitbox (-4 px margin) for zero phantom hits
     const reach = Math.max(12, (this.spec.attackRangePx ?? 26) - 4);
     const hitbox: Rect = {
@@ -328,6 +347,10 @@ export class HollowedActor {
     }
 
     this.sprite.setAlpha(this.alive ? 1 : 0.45);
+    if(this.alive && this.id.startsWith('mini_') && this.hurtFlashMs<=0) {
+      if(state!=='Telegraph') this.sprite.setTint(this.id==='mini_campanera'?0xe3a8ff:0xffb773);
+      if(this.id==='mini_campanera' && state==='Telegraph') this.sprite.setAlpha(.15);
+    }
   }
 }
 
@@ -691,6 +714,7 @@ export class MachinistBossActor {
 
   public toCombatTarget(): CombatTargetEnemy {
     return {
+      ashBound: true,
       id: this.id,
       hurtbox: this.getHurtbox(),
       hp: this.hp,
@@ -1451,6 +1475,7 @@ export class AnimaBrasaActor {
 
   public toCombatTarget(): CombatTargetEnemy {
     return {
+      ashBound: true,
       id: this.id,
       hurtbox: this.getHurtbox(),
       hp: this.hp,

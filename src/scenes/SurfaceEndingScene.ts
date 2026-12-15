@@ -658,7 +658,7 @@ export class SurfaceEndingScene extends Phaser.Scene {
       this.survey.open(
         {
           engravedName: save.player.engravedName,
-          weaponName: wInfo?.name ?? save.player.equippedWeaponId,
+          weaponName: wInfo?.name ?? gameServices.getItemName(save.player.equippedWeaponId),
           deathCount: save.deathCount,
           deviceType: /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Móvil' : 'PC'
         },

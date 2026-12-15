@@ -229,6 +229,82 @@
         "hitstopFrames": 13,
         "knockbackPxPerSec": 220
       }
+    },
+    "weapon_cana_bendita": {
+      "id": "weapon_cana_bendita",
+      "name": "Caña Bendita",
+      "light1": {
+        "id": "light1",
+        "startupFrames": 8,
+        "activeFrames": 4,
+        "recoveryFrames": 14,
+        "totalFrames": 26,
+        "cancelToNextFrame": 18,
+        "cancelToDodgeFrame": 20,
+        "staminaCost": 18,
+        "baseDamage": 24,
+        "poiseDamage": 20,
+        "reachPx": 34,
+        "hitstopFrames": 3,
+        "knockbackPxPerSec": 80
+      },
+      "light2": {
+        "id": "light2",
+        "startupFrames": 9,
+        "activeFrames": 4,
+        "recoveryFrames": 16,
+        "totalFrames": 29,
+        "cancelToDodgeFrame": 23,
+        "staminaCost": 20,
+        "baseDamage": 28,
+        "poiseDamage": 24,
+        "reachPx": 36,
+        "hitstopFrames": 3,
+        "knockbackPxPerSec": 90
+      },
+      "heavy": {
+        "id": "heavy",
+        "startupFrames": 17,
+        "activeFrames": 5,
+        "recoveryFrames": 21,
+        "totalFrames": 43,
+        "cancelToDodgeFrame": 36,
+        "staminaCost": 34,
+        "baseDamage": 46,
+        "maxChargeDamage": 56,
+        "poiseDamage": 46,
+        "maxChargePoiseDamage": 60,
+        "reachPx": 38,
+        "hitstopFrames": 6,
+        "knockbackPxPerSec": 155
+      },
+      "jumpAttack": {
+        "id": "jumpAttack",
+        "startupFrames": 10,
+        "activeFrames": 6,
+        "recoveryFrames": 16,
+        "totalFrames": 32,
+        "cancelToDodgeFrame": 26,
+        "staminaCost": 24,
+        "baseDamage": 28,
+        "poiseDamage": 28,
+        "reachPx": 32,
+        "hitstopFrames": 4,
+        "knockbackPxPerSec": 110
+      },
+      "riposte": {
+        "id": "riposte",
+        "startupFrames": 6,
+        "activeFrames": 6,
+        "recoveryFrames": 20,
+        "totalFrames": 32,
+        "staminaCost": 0,
+        "baseDamage": 70,
+        "poiseDamage": 100,
+        "reachPx": 28,
+        "hitstopFrames": 12,
+        "knockbackPxPerSec": 195
+      }
     }
   }
 }

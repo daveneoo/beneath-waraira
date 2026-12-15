@@ -52,7 +52,8 @@ export type BossStateId =
 export type WeaponId =
   | 'weapon_forged_rebar'
   | 'weapon_notched_machete'
-  | 'weapon_heavy_pipe';
+  | 'weapon_heavy_pipe'
+  | 'weapon_cana_bendita';
 
 export type ItemCategory = 'weapon' | 'consumable' | 'key' | 'relic' | 'lore' | 'tool';
 
@@ -154,6 +155,7 @@ export interface HudState {
 }
 
 export interface ItemDef {
+  emberValue?: number;
   id: string;
   name: string;
   category: ItemCategory | string;

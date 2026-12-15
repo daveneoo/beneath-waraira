@@ -91,12 +91,12 @@ export class HudRenderer {
     this.nameShadowText = scene.add
       .text(19, 19, 'SIN NOMBRE', { ...nameFontStyle, color: PALETTE.ABYSS_VOID })
       .setOrigin(0, 0)
-      .setResolution(2)
+      .setResolution(1)
       .setVisible(false);
     this.nameText = scene.add
       .text(18, 18, 'SIN NOMBRE', nameFontStyle)
       .setOrigin(0, 0)
-      .setResolution(2)
+      .setResolution(1)
       .setVisible(false);
     this.rootContainer.add([this.nameShadowText, this.nameText]);
 
@@ -118,7 +118,7 @@ export class HudRenderer {
       .setOrigin(0, 0)
       .setScrollFactor(0, 0)
       .setDepth(RENDER_DEPTHS.HUD_BASE)
-      .setResolution(2)
+      .setResolution(1)
       .setVisible(false);
 
     this.embersText = scene.add
@@ -132,7 +132,7 @@ export class HudRenderer {
       .setOrigin(0, 0)
       .setScrollFactor(0, 0)
       .setDepth(RENDER_DEPTHS.HUD_BASE)
-      .setResolution(2);
+      .setResolution(1);
 
     // Subtle silent auto-save ember indicator (top-left below BRASAS)
     this.savePulseText = scene.add
@@ -147,7 +147,7 @@ export class HudRenderer {
       .setScrollFactor(0, 0)
       .setDepth(RENDER_DEPTHS.HUD_BASE)
       .setAlpha(0)
-      .setResolution(2);
+      .setResolution(1);
 
     // 2. Context Interaction Prompt (centered above water/touch zone)
     this.promptBg = scene.add
@@ -165,7 +165,7 @@ export class HudRenderer {
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0, 0)
       .setDepth(RENDER_DEPTHS.HUD_BASE + 1)
-      .setResolution(2);
+      .setResolution(1);
 
     // 3. Mini-Boss HP Bar (bottom-center above edge, never colliding with side thumbs)
     this.bossContainer = scene.add
@@ -183,7 +183,7 @@ export class HudRenderer {
         strokeThickness: 2
       })
       .setOrigin(0.5, 0.5)
-      .setResolution(2);
+      .setResolution(1);
     this.bossContainer.add([this.bossGraphics, this.bossNameText]);
 
     // 4. Solemn Dark Souls III Center Banner
@@ -207,7 +207,7 @@ export class HudRenderer {
         wordWrap: { width: Math.max(180, viewportWidth - 64) }
       })
       .setOrigin(0.5, 0.5)
-      .setResolution(2);
+      .setResolution(1);
     this.bannerSubtitle = scene.add
       .text(Math.round(viewportWidth / 2), 11, '', {
         fontFamily: 'Georgia, "Times New Roman", serif',
@@ -219,7 +219,7 @@ export class HudRenderer {
         wordWrap: { width: Math.max(180, viewportWidth - 72) }
       })
       .setOrigin(0.5, 0.5)
-      .setResolution(2);
+      .setResolution(1);
     this.bannerContainer.add([this.bannerBg, this.bannerTitle, this.bannerSubtitle]);
   }
 
@@ -298,9 +298,9 @@ export class HudRenderer {
           : Math.round(this.viewportH * 0.36)
     );
     this.bannerTitle.setFontSize(style === 'death' ? '14px' : isTopNonBlocking ? '10px' : '12px');
-    this.bannerTitle.setY(isTopNonBlocking ? -3 : -5);
-    this.bannerSubtitle.setFontSize(isTopNonBlocking ? '6.5px' : '8px');
-    this.bannerSubtitle.setY(isTopNonBlocking ? 8 : 11);
+    this.bannerTitle.setY(isTopNonBlocking ? -5 : -7);
+    this.bannerSubtitle.setFontSize(isTopNonBlocking ? '8px' : '8px');
+    this.bannerSubtitle.setY(isTopNonBlocking ? 10 : 13);
 
     this.bannerTitle.setText(banner.title);
     this.bannerTitle.setColor(titleColor);
@@ -339,6 +339,7 @@ export class HudRenderer {
     switch (weaponId) {
       case 'weapon_notched_machete':
         return 'MACHETE · ÁGIL';
+      case 'weapon_cana_bendita': return 'CAÑA BENDITA';
       case 'weapon_heavy_pipe':
         return 'TUBERÍA · PESADA';
       case 'weapon_forged_rebar':
@@ -351,6 +352,7 @@ export class HudRenderer {
     switch (weaponId) {
       case 'weapon_notched_machete':
         return TEXTURE_KEYS.ICON_WEAPON_MACHETE;
+      case 'weapon_cana_bendita': return 'icon_cana';
       case 'weapon_heavy_pipe':
         return TEXTURE_KEYS.ICON_WEAPON_PIPE;
       case 'weapon_forged_rebar':
@@ -471,8 +473,9 @@ export class HudRenderer {
     this.promptBg.clear();
     if (state.contextPrompt && state.contextPrompt.length > 0) {
       this.promptText.setText(state.contextPrompt);
-      const pw = Math.ceil(this.promptText.width) + 14;
-      const ph = 14;
+      this.promptText.setScale(Math.min(1,(this.viewportW-200)/this.promptText.width));
+      const pw = Math.ceil(this.promptText.displayWidth) + 14;
+      const ph = 17;
       const cx = Math.round(this.viewportW / 2);
       const cy = this.viewportH - 66;
       this.promptBg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.78);

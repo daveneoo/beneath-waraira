@@ -19,6 +19,7 @@ const PARRY_GRAZE_HITSTOP_FRAMES = 4;
 const PLAYER_HURT_HITSTOP_FRAMES = 5;
 
 export interface CombatTargetEnemy {
+  ashBound?: boolean;
   id: string;
   hurtbox: Rect;
   hp: number;
@@ -166,6 +167,7 @@ export class CombatSystem {
     if (isRiposte && params.weaponId === 'weapon_forged_rebar') {
       damage = Math.round(damage * 1.2);
     }
+    if(params.weaponId==='weapon_cana_bendita' && enemy.ashBound) damage=Math.round(damage*1.25);
     if (this.damageMultiplier !== 1) {
       damage = Math.round(damage * this.damageMultiplier);
     }

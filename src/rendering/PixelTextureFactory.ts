@@ -450,6 +450,7 @@ export class PixelTextureFactory {
 
   static generateAll(scene: Phaser.Scene): void {
     this.generatePlayerSheet(scene);
+    this.generatePlayerSheet(scene,true);
     this.generateHollowedSheet(scene);
     this.generateCaimanSheet(scene);
     this.generateBossMachinistSheet(scene);
@@ -472,14 +473,14 @@ export class PixelTextureFactory {
    * (light 6f @ 18 FPS con estocada horizontal y volutas de viento; heavy 7f @ 16 FPS con slam
    * y ondas de polvo a ambos lados; death 6f disolviéndose en ceniza con el arma clavada).
    */
-  private static generatePlayerSheet(scene: Phaser.Scene): void {
+  private static generatePlayerSheet(scene: Phaser.Scene,cane=false): void {
     const fw = 48;
     const fh = 48;
     const totalFrames = 60;
     const SILVER_BRIGHT = '#EEF2F4';
     const SILVER_WARM = '#D9C9A3';
 
-    this.createCanvas(scene, TEXTURE_KEYS.PLAYER_SHEET, fw * totalFrames, fh, (pc, tex) => {
+    this.createCanvas(scene, cane ? "player_cane" : TEXTURE_KEYS.PLAYER_SHEET, fw * totalFrames, fh, (pc, tex) => {
       const drawDarkCloak = (
         cx: number,
         topY: number,
@@ -761,6 +762,13 @@ export class PixelTextureFactory {
 
         // 6. HIGH-CONTRAST BRIGHT ASH-SILVER WEAPON & VIDEO-INSPIRED ATTACK FX!
         const wMode = opts.weaponMode ?? 'idle';
+        if (cane && wMode!=='heal') {
+          // The separate luminous cane overlay follows the grip instead of the steel prop.
+          pc.applyOutline(ox,0,fw,fh,PALETTE.ABYSS_VOID);
+          if (wMode==='light_1'||wMode==='heavy_3')
+            pc.crescentArc(cx+3,torsoY+5,19,8,-1.35,1.15,'#f8f2b0','#b6e676','#7fb255',ox+1,ox+fw-2);
+          return;
+        }
         if (wMode === 'idle' || wMode === 'run') {
           const tipY = wMode === 'run' ? torsoY + 11 : torsoY + 13;
           pc.line(cx + 2, torsoY + 7, cx + 14, tipY, PALETTE.BONE_PALE, 2);
@@ -2311,6 +2319,12 @@ export class PixelTextureFactory {
   }
 
   private static generateHudIcons(scene: Phaser.Scene): void {
+    this.createCanvas(scene, 'icon_cana', 12, 12, (pc) => {
+      pc.line(2,10,9,3,'#a6d760',2);
+      for(const n of [3,6,9]) pc.line(n-1,11-n,n+1,13-n,'#ffe283',1);
+      pc.line(9,3,7,0,'#c8f784',1);
+      pc.line(9,3,11,2,'#c8f784',1);
+    });
     this.createCanvas(scene, TEXTURE_KEYS.ICON_WEAPON_REBAR, 12, 12, (pc) => {
       pc.line(2, 10, 10, 2, PALETTE.OXIDE_MID, 2);
       pc.line(2, 9, 9, 2, PALETTE.PALE_PLASTER, 1);
@@ -2463,6 +2477,7 @@ export class PixelTextureFactory {
       frameRate: number,
       repeat: number
     ): void => {
+      if(textureKey===TEXTURE_KEYS.PLAYER_SHEET) createAnim('cane_'+key,'player_cane',frames,frameRate,repeat);
       if (scene.anims.exists(key)) return;
       scene.anims.create({
         key,

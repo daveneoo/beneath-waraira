@@ -1,3 +1,5 @@
+import { CANE, canTake, hasOfferings, isGuardian } from '../systems/ValleyRitual';
+import { buildGallery, drawCane } from '../rendering/DeepGallery';
 import Phaser from 'phaser';
 import {
   CAMERA_CONSTANTS,
@@ -279,6 +281,13 @@ export class GameScene extends Phaser.Scene {
   private readonly debugOverlay = new DebugOverlay();
   private debugHitboxes = false;
   private isPaused = false;
+  private caneHits = 0;
+  private caneLastHit = -Infinity;
+  private heardTrain = false;
+  private gateArt!: Phaser.GameObjects.Graphics;
+  private ritualArt!: Phaser.GameObjects.Graphics;
+  private lastBell = -Infinity;
+  private surfaceReady = false;
 
   // Reusable per-frame arrays & pre-allocated slots (zero hot-loop GC churn)
   private readonly activeLights: LightSourcePoint[] = [];
@@ -302,7 +311,7 @@ export class GameScene extends Phaser.Scene {
     colorInt: PALETTE_INT.LAMP_AMBER,
     intensity: 1
   }));
-  private readonly secretTargetPool: SecretHintTarget[] = Array.from({ length: 8 }, () => ({
+  private readonly secretTargetPool: SecretHintTarget[] = Array.from({ length: 18 }, () => ({
     x: 0,
     y: 0,
     w: 0,
@@ -310,7 +319,7 @@ export class GameScene extends Phaser.Scene {
     revealRadiusPx: 112,
     kind: 'secret' as const
   }));
-  private readonly caimanPosPool: Vec2[] = Array.from({ length: 4 }, () => ({ x: 0, y: 0 }));
+  private readonly caimanPosPool: Vec2[] = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
   private readonly barrelPosPool: Vec2[] = Array.from({ length: 4 }, () => ({ x: 0, y: 0 }));
   private readonly originReusable: Vec2 = { x: 0, y: 0 };
   private readonly plankCenterReusable: Vec2 = { x: 0, y: 0 };
@@ -368,6 +377,7 @@ export class GameScene extends Phaser.Scene {
     this.bossActor = null;
     this.bossGateLocked = false;
     this.isDying = false;
+    this.isPaused=false;
     this.deathRespawnTimerMs = 0;
     this.currentSector = null;
     this.lastPlayerAnimKey = '';
@@ -376,6 +386,14 @@ export class GameScene extends Phaser.Scene {
     this.fixedTimestep = new FixedTimestep();
     this.hitstop = new HitstopManager();
     this.stamina = new StaminaSystem(save.player.staminaMax);
+    this.controlPuzzleSolved = save.worldState.unlockedShortcuts.includes('shortcut_sluice_b2');
+    this.controlPuzzleStep = 0;
+    this.caneHits = 0;
+    this.heardTrain = false;
+    this.lastBell = -Infinity;
+    this.surfaceReady = save.worldState.defeatedBosses.includes('boss_silbon');
+    this.activeLadder = null;
+    this.restoreRelics();
     this.combat = new CombatSystem(this.hitstop, gameEvents);
     this.lamp = new LampLightSystem(save.player.lampOn);
     this.playerFSM = new PlayerFSM('Idle', (from, to) => {
@@ -404,7 +422,12 @@ export class GameScene extends Phaser.Scene {
     this.hud = new HudRenderer(this, vw, vh, 0, 0);
 
     // 2. Spawn entities
+    buildGallery(this, this.level);
+    this.gateArt=this.add.graphics().setDepth(RENDER_DEPTHS.WORLD_INTERACTABLES);
+    this.ritualArt=this.add.graphics().setDepth(RENDER_DEPTHS.LIGHTING_REVEAL_HINT);
+    for(const id of save.worldState.discoveredSecrets)this.lamp.markSecretRevealed(id);
     this.spawnWorldEntities();
+    this.refreshSeals();
     this.spawnPlayerFromSave();
     this.syncAshMarkVisual();
 
@@ -513,7 +536,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Contextual Up-arrow interact when NOT on a ladder
-    const onLadderNow = this.world.findOverlappingLadder(
+    const onLadderNow = this.activeLadder ?? this.world.findOverlappingLadder(
       this.playerX,
       this.playerY,
       PHYSICS.PLAYER_HURTBOX_H
@@ -532,7 +555,8 @@ export class GameScene extends Phaser.Scene {
       stamina: this.stamina,
       weapon,
       isGrounded: this.playerGrounded,
-      onLadder: onLadderNow !== null,
+      onLadder: !!onLadderNow && (this.activeLadder !== null || input.moveY !== -1 || this.playerY > onLadderNow.y + 2),
+      canDescend: !!onLadderNow && Math.abs(this.playerY-onLadderNow.y)<=2,
       canRiposte,
       thermosCharges: this.thermosCharges,
       hp: this.playerHp,
@@ -604,6 +628,7 @@ export class GameScene extends Phaser.Scene {
     this.lamp.update(dtMs);
     this.updateSecretRevelations(dtMs);
 
+    this.updateRitual();
     // 5. Player active weapon hitbox resolution (enemies, boss, breakable barricade/secret wall)
     const activeMove = this.playerFSM.getActiveAttackMove(weapon);
     if (activeMove) {
@@ -637,7 +662,25 @@ export class GameScene extends Phaser.Scene {
     const playerHurtbox = this.getPlayerHurtbox();
 
     for (const enemy of this.hollowedActors) {
+      if(Math.abs(enemy.x-this.playerX)>540 || Math.abs(enemy.y-this.playerY)>300)continue;
+      const previous = enemy.fsm.getState();
       const incoming = enemy.update(dtSec, this.world, aiSnapshot, this.lamp);
+      if (isGuardian(enemy.id) && previous !== enemy.fsm.getState() && enemy.alive) {
+        if (enemy.fsm.getState()==='Telegraph') {
+          const bell = enemy.id==='mini_campanera';
+          gameServices.audio.playSfx('hollowed_telegraph',{worldX:enemy.x,worldY:enemy.y,pitchScale:bell?1.65:0.62});
+          if(bell && !this.lamp.isOn() && this.time.now-this.lastBell>3500) {
+            this.lastBell=this.time.now;
+            this.ash.emitBurst(enemy.x,enemy.y-18,10,"ash");
+          }
+        }
+        if (enemy.fsm.getState()==='Attack') {
+          if(enemy.id==='mini_remachador') {
+            this.emitGroundSlamDustVfx(enemy.x,enemy.y);
+            this.triggerCameraShake(2,140);
+          } else this.emitParryShockwaveVfx(enemy.x,enemy.y-15);
+        }
+      }
       if (incoming) {
         this.resolveIncomingAttack(incoming, playerHurtbox, stepCtx, (staggerFrames) => {
           enemy.onParried(staggerFrames);
@@ -664,7 +707,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     for (const anima of this.animaActors) {
-      const orbSpawn = anima.update(dtSec, aiSnapshot, (cx, cy) => {
+      if(Math.abs(anima.x-this.playerX)>480||Math.abs(anima.y-this.playerY)>280)continue;
+      const orbSpawn = anima.update(dtSec, this.world.hasLineOfSight(anima.x,anima.y,this.playerX,this.playerY-14) ? aiSnapshot : {...aiSnapshot,alive:false}, (cx, cy) => {
         gameServices.audio.playSfx('hollowed_telegraph', {
           worldX: cx,
           worldY: cy,
@@ -852,6 +896,8 @@ export class GameScene extends Phaser.Scene {
         } else {
           this.playerVy = 0;
         }
+        // The service shafts span three decks. Keep ordinary ladder speeds elsewhere.
+        if(ladder.id.startsWith('shaft_'))this.playerVy*=1.7;
         this.playerY += this.playerVy * dtSec;
         this.stepDistAccum += Math.abs(this.playerVy * dtSec);
         if (this.stepDistAccum >= 22) {
@@ -1041,6 +1087,7 @@ export class GameScene extends Phaser.Scene {
         enemy: target
       });
       if (result.hit) {
+        this.caneOnHit();
         enemy.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
         this.hitstop.trigger(
           result.critical || move.id === 'heavy'
@@ -1051,6 +1098,13 @@ export class GameScene extends Phaser.Scene {
         this.triggerCameraShake(result.critical ? 4 : move.id === 'heavy' ? 3 : 1.5, result.critical ? 200 : 100);
         if (result.killed) {
           this.embers += enemy.spec.embersReward;
+          if(isGuardian(enemy.id)) {
+            gameServices.activeSave.player.embers=this.embers;
+            gameServices.activeSave=gameServices.saveManager.markBossDefeated(gameServices.activeSave,enemy.id);
+            this.restoreRelics();
+            this.hud.showBanner(enemy.spec.name,enemy.id==='mini_remachador'?
+              'Pulso de hierro · Recuperación de resistencia +20 %':'Eco del valle · Mayor halo de luz','ember',2600);
+          }
           this.ash.emitBurst(enemy.x, enemy.y - 16, 14, 'ash');
           gameServices.audio.playSfx('hollowed_death', { worldX: enemy.x, worldY: enemy.y });
         }
@@ -1071,6 +1125,7 @@ export class GameScene extends Phaser.Scene {
         enemy: target
       });
       if (result.hit) {
+        this.caneOnHit();
         marana.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
         this.hitstop.trigger(3);
         this.ash.emitBurst(marana.x, marana.y - 12, 10, 'hit');
@@ -1097,6 +1152,7 @@ export class GameScene extends Phaser.Scene {
         enemy: target
       });
       if (result.hit) {
+        this.caneOnHit();
         anima.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
         this.hitstop.trigger(3);
         this.ash.emitBurst(anima.x, anima.y, 12, 'ember');
@@ -1123,6 +1179,7 @@ export class GameScene extends Phaser.Scene {
         enemy: target
       });
       if (result.hit) {
+        this.caneOnHit();
         caiman.applyHitResult(target.hp, target.poise, result.killed);
         this.ash.emitBurst(caiman.x, caiman.y, 10, 'hit');
         this.triggerCameraShake(2, 110);
@@ -1145,6 +1202,7 @@ export class GameScene extends Phaser.Scene {
         enemy: target
       });
       if (result.hit) {
+        this.caneOnHit();
         this.bossActor.applyHitResult(
           target.hp,
           target.poise,
@@ -1262,6 +1320,8 @@ export class GameScene extends Phaser.Scene {
 
   private triggerPlayerDeath(isDrown: boolean): void {
     if (this.isDying) return;
+    this.caneHits=0;
+    this.activeLadder=null;
     this.isDying = true;
     this.playerHp = 0;
     this.deathRespawnTimerMs = 2400;
@@ -1319,6 +1379,8 @@ export class GameScene extends Phaser.Scene {
 
     this.respawnStandardWorldEntities();
     this.spawnPlayerFromSave();
+    this.camScrollX=Phaser.Math.Clamp(this.playerX-this.scale.width/2,0,this.world.worldWidthPx-this.scale.width);
+    this.camScrollY=Phaser.Math.Clamp(this.playerY-this.scale.height*.6,0,this.world.worldHeightPx-this.scale.height);
     this.syncAshMarkVisual();
 
     if (gameServices.activeSave.deathCount === 1) {
@@ -1380,7 +1442,7 @@ export class GameScene extends Phaser.Scene {
             'ember',
             2600
           );
-          const sc = this.shortcuts.find((s) => !s.activated);
+          const sc = this.shortcuts.find((s) => s.def.id === 'shortcut_sluice_b2' && !s.activated);
           if (sc) this.activateShortcut(sc);
         } else {
           this.hud.showBanner(`INTERRUPTOR ${sw.label}`, 'Circuito acoplado.', 'sector', 1200);
@@ -1528,20 +1590,22 @@ export class GameScene extends Phaser.Scene {
       gameServices.activeSave,
       sc.def.id
     );
+    this.refreshSeals();
     gameEvents.emit('world:shortcutUnlocked', {
       shortcutId: sc.def.id,
       unlocksLadderId: sc.def.unlocksLadderId
     });
     this.triggerCameraShake(2.4, 220);
     this.hud.showBanner(
-      gameServices.lore.uiStrings.gateB2Unlocked.title,
-      gameServices.lore.uiStrings.gateB2Unlocked.subtitle,
+      sc.def.id === 'shortcut_sluice_b2' ? gameServices.lore.uiStrings.gateB2Unlocked.title : 'ATAJO '+sc.def.label,
+      sc.def.id === 'shortcut_sluice_b2' ? gameServices.lore.uiStrings.gateB2Unlocked.subtitle : 'Escalera desbloqueada en ambos sentidos',
       'ember',
       3000
     );
   }
 
   private collectPickup(pickup: PickupRuntime): void {
+    if(pickup.collected || !canTake(gameServices.activeSave,pickup.def.id,this.lamp.isOn()))return;
     pickup.collected = true;
     pickup.sprite.setVisible(false);
 
@@ -1554,6 +1618,9 @@ export class GameScene extends Phaser.Scene {
         )
       );
 
+      this.embers+=gameServices.items.get(itemId)?.emberValue ?? 0;
+      if(itemId===CANE && !gameServices.activeSave.inventory.weapons.some(w=>w.itemId===CANE))
+        gameServices.activeSave.inventory.weapons.push({itemId:CANE,upgradeLevel:0,acquiredAt:new Date().toISOString(),inspected:true});
       if (itemId === 'item_oil_lamp') {
         this.lamp.setOn(true);
         gameServices.activeSave.player.lampOn = true;
@@ -1564,13 +1631,14 @@ export class GameScene extends Phaser.Scene {
         this.equippedWeaponId = itemId;
         gameServices.activeSave.player.equippedWeaponId = itemId;
       } else if (itemId === 'relic_transit_token') {
-        this.stamina.setRegenMultiplier(1.12);
+        this.stamina.setRegenMultiplier(gameServices.activeSave.worldState.defeatedBosses.includes("mini_remachador")?1.32:1.12);
       }
     }
 
     if (!gameServices.activeSave.worldState.collectedWorldItems.includes(pickup.def.id)) {
       gameServices.activeSave.worldState.collectedWorldItems.push(pickup.def.id);
     }
+    gameServices.activeSave.player.embers=this.embers;
     gameServices.saveManager.save(gameServices.activeSave);
     this.hud.showSavePulse();
     gameEvents.emit('world:itemPickedUp', {
@@ -1624,6 +1692,10 @@ export class GameScene extends Phaser.Scene {
       this.bossActor.id
     );
 
+    this.surfaceReady=true;
+    this.world.unlockLadder('surface_rail');
+    const ladder=this.ladderVisuals.find(l=>l.id==='surface_rail');
+    if(ladder)ladder.sprite.setSize(16,ladder.fullH).setAlpha(1);
     const defeat = gameServices.lore.miniBoss.defeatBanner;
     this.hud.showBanner(
       defeat.title,
@@ -1633,7 +1705,7 @@ export class GameScene extends Phaser.Scene {
     );
     this.hud.showBanner(
       'ACCESO A LA SUPERFICIE ABIERTO',
-      'Avanza hacia el borde este para subir sobre el valle.',
+      'Sube la escalera del este y sigue los peldaños hasta la luz.',
       'ember',
       3000
     );
@@ -1654,7 +1726,7 @@ export class GameScene extends Phaser.Scene {
     this.playtestSurvey.open(
       {
         engravedName: gameServices.activeSave.player.engravedName,
-        weaponName: weaponInfo?.name ?? this.equippedWeaponId,
+        weaponName: weaponInfo?.name ?? gameServices.getItemName(this.equippedWeaponId),
         deathCount: gameServices.activeSave.deathCount,
         deviceType: isMobile ? 'Móvil' : 'PC'
       },
@@ -1665,11 +1737,74 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
+  private restoreRelics(): void {
+    const save=gameServices.activeSave;
+    const hasToken=this.level.pickups.some(p=>p.itemIds.includes('relic_transit_token') && save.worldState.collectedWorldItems.includes(p.id));
+    this.stamina.setRegenMultiplier(1+(hasToken?.12:0)+(save.worldState.defeatedBosses.includes('mini_remachador')?.2:0));
+  }
+
+  private caneOnHit(): void {
+    if(this.equippedWeaponId!==CANE)return;
+    if(this.time.now-this.caneLastHit>3600)this.caneHits=0;
+    this.caneLastHit=this.time.now;
+    if(++this.caneHits<3)return;
+    this.caneHits=0;
+    this.playerHp=Math.min(this.playerMaxHp,this.playerHp+5);
+    this.ash.emitBurst(this.playerX,this.playerY-12,8,'ember');
+  }
+
+  private refreshSeals():void {
+    const g=this.gateArt.clear();
+    const seal=(id:string,x:number,y:number,w:number,h:number,open:boolean)=>{
+      if(!this.world.solids.some(s=>s.id===id))
+        this.world.addDynamicSolid({id,x,y,w,h,material:'metal',active:!open});
+      else this.world.setSolidActive(id,!open);
+      if(open)return;
+      g.fillStyle(0x3f3445).fillRect(x,y,w,h);
+      if(h>w) {
+        for(let a=y;a<y+h;a+=8)g.fillStyle(0xa383af,.65).fillRect(x+2,a,w-4,2);
+      } else {
+        for(let a=x;a<x+w;a+=8)g.fillStyle(0xd46347).fillRect(a,y,4,5);
+      }
+    };
+    const t=this.level.tileSize;
+    for(const l of this.world.ladders.filter(l=>l.id.startsWith('shaft_')))
+      seal('seal_'+l.id,l.x-t,l.y,3*t,t,l.unlocked);
+    seal('chapel_wall',195*t,68*t,t,45*t,gameServices.activeSave.worldState.discoveredSecrets.includes('secret_chapel'));
+  }
+
+  private updateRitual():void {
+    const save=gameServices.activeSave;
+    for(const p of this.pickups) {
+      if(!p.def.id.startsWith('loot_') || p.collected)continue;
+      p.sprite.setVisible(p.def.id!=='loot_cane' && canTake(save,p.def.id,this.lamp.isOn()));
+    }
+    if(!this.heardTrain && !this.lamp.isOn() && Math.abs(this.playerX-71*16)<44 &&
+       Math.abs(this.playerY-46*16)<8 && this.playerFSM.getState()==='Crouch') {
+      this.heardTrain=true;
+      gameServices.audio.playSfx('shortcut_unlock');
+      this.hud.showBanner('U-042 · ÚLTIMO SERVICIO','La radio del taller responde desde un tren vacío.','memory',2400);
+    }
+  }
+
+  private renderRitual():void {
+    const g=this.ritualArt.clear();
+    const state=this.playerFSM.getState();
+    const dir=this.playerFSM.getFacing();
+    if(this.equippedWeaponId===CANE && !this.isDying && !['Climb','Heal','DodgeRoll','RestAtBarrel'].includes(state))
+      drawCane(g,Math.round(this.playerX)+dir*7,Math.round(this.playerY)-10,dir,this.time.now,state==='LightAttack'||state==='HeavyAttack');
+    const save=gameServices.activeSave;
+    if(canTake(save,'loot_cane',this.lamp.isOn())&&!save.worldState.collectedWorldItems.includes('loot_cane'))
+      drawCane(g,3496,1586,1,this.time.now,false);
+  }
+
   private updateSecretRevelations(dtMs: number): void {
     const origin: Vec2 = { x: this.playerX, y: this.playerY - 14 };
     const facing = this.playerFSM.getFacing();
 
     for (const secret of this.secretDefs) {
+      if(secret.type==='breakable_secret_wall')continue;
+      if(secret.id==='secret_chapel' && !hasOfferings(gameServices.activeSave))continue;
       if (this.lamp.isSecretRevealed(secret.id)) {
         continue;
       }
@@ -1703,6 +1838,10 @@ export class GameScene extends Phaser.Scene {
             2200
           );
         } else {
+          gameServices.activeSave=gameServices.saveManager.markSecretDiscovered(gameServices.activeSave,secret.id);
+          if(secret.id==='secret_chapel')this.refreshSeals();
+          this.hud.showBanner(secret.id==='secret_chapel'?'CAPILLA AHOGADA':'RASTRO DE LUZ',
+            secret.id==='secret_chapel'?'El muro cede. Apaga la lámpara ante el altar.':'La luz descubre un objeto oculto.','memory',1600);
           gameEvents.emit('world:secretRevealed', { secretId: secret.id });
         }
       }
@@ -1869,6 +2008,17 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    if (this.equippedWeaponId===CANE && lightIdx<this.lightPool.length) {
+      const light=this.lightPool[lightIdx++]!;
+      Object.assign(light,{id:'melaza',x:this.playerX,y:this.playerY-14,radiusPx:55,intensity:.46,kind:'barrel'});
+      this.activeLights.push(light);
+    }
+    if(canTake(gameServices.activeSave,'loot_cane',this.lamp.isOn()) &&
+       !gameServices.activeSave.worldState.collectedWorldItems.includes('loot_cane') && lightIdx<this.lightPool.length){
+      const glow=this.lightPool[lightIdx++]!;
+      Object.assign(glow,{id:'altar',x:3496,y:1560,radiusPx:78,intensity:.65,kind:'barrel'});
+      this.activeLights.push(glow);
+    }
     // Skylight shaft in S07 Arena
     if (lightIdx < this.lightPool.length) {
       const l = this.lightPool[lightIdx++]!;
@@ -1945,6 +2095,9 @@ export class GameScene extends Phaser.Scene {
 
     // 6. Water cross-section, Lighting 2D, Ash particles, and HUD
     this.waterRenderer.update(dtSec, scrollX, vw, this.waterReflections, this.caimanPositions);
+    this.renderRitual();
+    const lampState=this.lamp.getState();
+    if(lampState.on && gameServices.activeSave.worldState.defeatedBosses.includes('mini_campanera'))lampState.haloRadiusPx+=22;
     this.lighting.update(
       {
         cameraScrollX: scrollX,
@@ -1952,7 +2105,7 @@ export class GameScene extends Phaser.Scene {
         playerX: this.playerX,
         playerY: this.playerY,
         playerFacing: facing,
-        lampState: this.lamp.getState(),
+        lampState,
         openSkyRatio: this.openSkyRatio,
         lights: this.activeLights,
         secretTargets: this.secretTargets
@@ -2080,6 +2233,7 @@ export class GameScene extends Phaser.Scene {
         animKey = ANIM_KEYS.PLAYER_IDLE;
     }
 
+    if(this.equippedWeaponId===CANE)animKey='cane_'+animKey;
     if (animKey !== this.lastPlayerAnimKey) {
       this.lastPlayerAnimKey = animKey;
       this.playerSprite.play(animKey, true);
@@ -2207,7 +2361,7 @@ export class GameScene extends Phaser.Scene {
     // 4. Ladders (unlocking saved shortcut ladder if already persisted)
     const b2Unlocked = save.worldState.unlockedShortcuts.includes('shortcut_sluice_b2');
     for (const l of this.world.ladders) {
-      if (l.id === 'ladder_shortcut_b2' && b2Unlocked) {
+      if ((l.id==='surface_rail' && this.surfaceReady) || this.level.shortcuts.some(sc=>sc.unlocksLadderId===l.id && save.worldState.unlockedShortcuts.includes(sc.id))) {
         l.unlocked = true;
       }
       const displayH = l.unlocked ? l.h : ts;
@@ -2396,7 +2550,7 @@ export class GameScene extends Phaser.Scene {
         .image(Math.round(x), Math.round(y), TEXTURE_KEYS.PROP_PICKUP)
         .setOrigin(0.5, 1)
         .setDepth(RENDER_DEPTHS.WORLD_INTERACTABLES)
-        .setVisible(!collected);
+        .setVisible(!collected && canTake(save,def.id,this.lamp.isOn()) && def.id!=='loot_cane');
       this.pickups.push({ def, x, y, collected, sprite });
     }
 
@@ -2413,6 +2567,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
 
+      if(isGuardian(spawn.id) && save.worldState.defeatedBosses.includes(spawn.id))continue;
       const spec = gameServices.enemies[spawn.type];
       if (!spec) continue;
 
@@ -2420,6 +2575,7 @@ export class GameScene extends Phaser.Scene {
         const water = this.world.waterVolumes.find(
           (w) =>
             w.depth === 'deep' &&
+            spawn.y * ts >= w.y && spawn.y * ts <= w.y+w.h &&
             spawn.x * ts >= w.x &&
             spawn.x * ts <= w.x + w.w
         );
@@ -2537,7 +2693,7 @@ export class GameScene extends Phaser.Scene {
   private respawnStandardWorldEntities(): void {
     this.combat.clearSwingCache();
     for (const h of this.hollowedActors) {
-      h.respawn();
+      if (!isGuardian(h.id) || !gameServices.activeSave.worldState.defeatedBosses.includes(h.id)) h.respawn();
     }
     for (const c of this.caimanActors) {
       c.respawn();
@@ -2600,7 +2756,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     for (const p of this.pickups) {
-      if (p.collected) continue;
+      if (p.collected || !canTake(gameServices.activeSave,p.def.id,this.lamp.isOn())) continue;
       const firstItem = p.def.itemIds[0] ?? '';
       const name = formatDiegeticText(
         gameServices.getItemName(firstItem),
@@ -2639,7 +2795,7 @@ export class GameScene extends Phaser.Scene {
           kind: 'surfaceExit',
           id: 'surface_exit_s07',
           x: 236 * this.level.tileSize,
-          y: 37 * this.level.tileSize,
+          y: 6 * this.level.tileSize,
           prompt: '[▲ / E] SUBIR A LA SUPERFICIE'
         },
         36
@@ -2803,6 +2959,11 @@ export class GameScene extends Phaser.Scene {
       teleportToSector: (sectorId: string) => {
         const ts = this.level.tileSize;
         const anchors: Record<string, Vec2> = {
+          S08_capilla: { x: 217 * ts, y: 100 * ts },
+          S09_talleres: { x: 42 * ts, y: 87 * ts },
+          S10_mercado: { x: 105 * ts, y: 87 * ts },
+          S11_catacumbas: { x: 146 * ts, y: 87 * ts },
+          S12_santuario: { x: 162 * ts, y: 87 * ts },
           S01_sala_despertar: { x: 8 * ts, y: 61 * ts },
           S02_anden_colapsado: { x: 38 * ts, y: 46 * ts },
           S03_canal_hondo: { x: 75 * ts, y: 46 * ts },
@@ -2813,6 +2974,7 @@ export class GameScene extends Phaser.Scene {
         };
         const target = anchors[sectorId];
         if (!target) return false;
+        this.activeLadder=null;
         this.playerX = target.x;
         this.playerY = target.y;
         this.playerVx = 0;
@@ -3044,6 +3206,7 @@ export class GameScene extends Phaser.Scene {
       gameServices.saveManager.save(gameServices.activeSave);
       gameServices.audio.playSfx('engraving_scratch', { volume: 0.7 });
       const info = gameServices.lore.starterWeapons.find((w) => w.id === weaponId);
+      if(weaponId===CANE)this.hud.showBanner('Caña Bendita','Luz de melaza · Dulce penitencia','memory',1400);
       if (info) {
         this.hud.showBanner(info.name, info.tag, 'memory', 1400);
       }
@@ -3053,6 +3216,7 @@ export class GameScene extends Phaser.Scene {
       if (ev.key === '1') selectWeapon('weapon_forged_rebar');
       else if (ev.key === '2') selectWeapon('weapon_notched_machete');
       else if (ev.key === '3') selectWeapon('weapon_heavy_pipe');
+      else if (ev.key === '4' && this.collectOwnedItemIds().has(CANE)) selectWeapon(CANE);
     };
     window.addEventListener('keydown', this.quickWeaponHandler);
 
@@ -3064,6 +3228,7 @@ export class GameScene extends Phaser.Scene {
           'weapon_notched_machete',
           'weapon_heavy_pipe'
         ];
+        if(this.collectOwnedItemIds().has(CANE)) order.push(CANE);
         const nextIdx = (order.indexOf(this.equippedWeaponId) + 1) % order.length;
         selectWeapon(order[nextIdx] ?? 'weapon_forged_rebar');
       }
@@ -3082,7 +3247,7 @@ export class GameScene extends Phaser.Scene {
       orb.y += orb.vy * dtSec;
       orb.sprite.setPosition(Math.round(orb.x), Math.round(orb.y));
 
-      if (orb.lifeMs <= 0) {
+      if (orb.lifeMs <= 0 || this.world.solids.some(s=>s.active && orb.x>=s.x && orb.x<s.x+s.w && orb.y>=s.y && orb.y<s.y+s.h)) {
         orb.active = false;
         orb.sprite.setVisible(false);
         continue;
@@ -3192,7 +3357,19 @@ export class GameScene extends Phaser.Scene {
     };
 
     for (const h of this.hollowedActors) {
-      if (h.alive && h.hp < h.maxHp) drawBar(h.x, h.y - 40, h.hp / h.maxHp, false);
+      if (h.alive && (h.hp < h.maxHp || isGuardian(h.id))) drawBar(h.x,h.y-40,h.hp/h.maxHp,isGuardian(h.id));
+      if(h.alive && isGuardian(h.id)) {
+        const bell=h.id==='mini_campanera';
+        const color=bell?0xd8acff:0xffaf52;
+        const x=Math.round(h.x),y=Math.round(h.y);
+        g.fillStyle(color,.95).fillRect(x-7,y-36,14,3).fillRect(x-5,y-39,10,3);
+        if (bell)g.fillRect(x-9,y-33,18,2);
+        if(h.fsm.getState()==='Telegraph'||h.fsm.getState()==='Attack') {
+          const radius=bell?(this.lamp.isOn()?52:82):54;
+          g.fillStyle(color,.3).fillRect(x-radius,y-3,radius*2,3);
+          if(bell)g.lineStyle(1,color,.65).strokeEllipse(x,y-15,radius*2,35);
+        }
+      }
       if (h.alive && h.fsm.getState() === 'Telegraph') drawTelegraphStar(h.x, h.y - 47);
     }
     for (const m of this.maranaActors) {
