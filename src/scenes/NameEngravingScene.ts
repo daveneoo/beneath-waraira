@@ -463,14 +463,14 @@ export class NameEngravingScene extends Phaser.Scene {
     skipBtn.textContent = 'SALTAR';
     skipBtn.style.cssText = [
       'position:absolute',
-      'top:max(14px, env(safe-area-inset-top, 0px))',
-      'right:max(16px, env(safe-area-inset-right, 0px))',
-      'padding:6px 12px',
-      'background:rgba(17,22,27,0.78)',
+      'bottom:max(18px, env(safe-area-inset-bottom, 0px))',
+      'right:max(18px, env(safe-area-inset-right, 0px))',
+      'padding:8px 14px',
+      'background:rgba(17,22,27,0.86)',
       `border:1px solid ${PALETTE.UI_FRAME}`,
-      `color:${PALETTE.ASH_MOTE}`,
+      `color:${PALETTE.BONE_PALE}`,
       'font-family:Georgia,"Times New Roman",serif',
-      'font-size:10px',
+      'font-size:11px',
       'letter-spacing:1.8px',
       'cursor:pointer'
     ].join(';');

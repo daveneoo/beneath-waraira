@@ -6,7 +6,8 @@ import { PixelTextureFactory } from '../rendering/PixelTextureFactory';
 export const SCENE_KEYS = {
   BOOT: 'BootScene',
   NAME_ENGRAVING: 'NameEngravingScene',
-  GAME: 'GameScene'
+  GAME: 'GameScene',
+  SURFACE_ENDING: 'SurfaceEndingScene'
 } as const;
 
 /**
@@ -25,6 +26,13 @@ export class BootScene extends Phaser.Scene {
     gameServices.initializeRuntime();
     gameServices.input.setTouchControlsVisible(false);
     gameServices.setUtilityBarVisible(false);
+
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    if (params?.get('ending') === '1') {
+      this.scene.start(SCENE_KEYS.SURFACE_ENDING);
+      return;
+    }
 
     this.scene.start(SCENE_KEYS.NAME_ENGRAVING);
   }

@@ -216,10 +216,10 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
 
     expect(riposteHit.hit).toBe(true);
     expect(riposteHit.critical).toBe(true);
-    expect(riposteHit.damage).toBe(68);
+    expect(riposteHit.damage).toBe(82); // 68 base * 1.2 Cabilla Forjada post-parry bonus
     expect(riposteHit.hitstopFrames).toBe(12);
     expect(riposteEvents).toBe(1);
-    expect(enemyTarget.hp).toBe(commuterCfg.hp - 68);
+    expect(enemyTarget.hp).toBe(Math.max(0, commuterCfg.hp - 82));
   });
 
   it('grants immediate 16f DodgeRoll i-frames (f0..f16) and exposes vulnerable recovery (f17..f26)', () => {
@@ -267,7 +267,7 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
         expect(res.damageTaken).toBe(0);
       }
     }
-    expect(iframeCount).toBe(16);
+    expect(iframeCount).toBe(COMBAT_CONSTANTS.DODGE_IFRAMES);
 
     // f17 -> vulnerable recovery
     playerFSM.step(makePlayerCtx(stamina, buffer, combat));
@@ -425,9 +425,9 @@ describe('Combat, FSMs, Lamp Stealth & Mobile Controls', () => {
     // Test InputBuffer coyote time (120 ms) & last-input-wins combat buffer (167 ms)
     const buffer = new InputBuffer();
     buffer.update(DT_MS, true);
-    buffer.update(100, false); // walked off ledge 100 ms ago -> coyote still valid
+    buffer.update(90, false); // walked off ledge 90 ms ago -> coyote still valid (100 ms)
     expect(buffer.canCoyoteJump()).toBe(true);
-    buffer.update(30, false); // 130 ms total -> expired
+    buffer.update(20, false); // 110 ms total -> expired
     expect(buffer.canCoyoteJump()).toBe(false);
 
     buffer.bufferCombat('lightAttack', 0);

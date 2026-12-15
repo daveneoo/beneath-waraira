@@ -157,6 +157,10 @@ export class CombatSystem {
     if (enemy.isParriedStaggered && move.id !== 'riposte') {
       damage = Math.round(damage * COMBAT_CONSTANTS.RIPOSTE_MULTIPLIER);
     }
+    // Fase 3: Cabilla Forjada precision bonus after Parry (+20% riposte/post-parry damage)
+    if (isRiposte && params.weaponId === 'weapon_forged_rebar') {
+      damage = Math.round(damage * 1.2);
+    }
 
     const poiseDamage =
       maxCharged && move.maxChargePoiseDamage !== undefined

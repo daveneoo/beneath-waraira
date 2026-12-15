@@ -38,26 +38,75 @@ export class UnifiedInputManager {
   private timeSinceMoveReleaseMs = 9999;
 
   private injectedRaw: RawInputState | null = null;
+  private activeInputMode: 'keyboard' | 'touch' | 'gamepad' = 'keyboard';
+  private gameplayControlsAllowed = false;
+  private readonly onWindowPointerDown: (e: PointerEvent) => void;
+  private readonly onWindowKeyDown: (e: KeyboardEvent) => void;
 
   constructor(options: TouchOverlayOptions = {}) {
     this.keyboardAdapter = new KeyboardGamepadAdapter();
     this.touchOverlay = new TouchOverlayController(options);
     this.buffer = new InputBuffer();
+
+    const isTouchPrimary =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    this.activeInputMode = isTouchPrimary ? 'touch' : 'keyboard';
+
+    this.onWindowPointerDown = (e: PointerEvent): void => {
+      if (e.pointerType === 'touch') {
+        this.setInputMode('touch');
+      }
+    };
+    this.onWindowKeyDown = (e: KeyboardEvent): void => {
+      if (
+        e.code.startsWith('Key') ||
+        e.code.startsWith('Arrow') ||
+        e.code === 'Space' ||
+        e.code === 'Escape'
+      ) {
+        this.setInputMode('keyboard');
+      }
+    };
   }
 
   public attach(touchHost?: HTMLElement): void {
     this.keyboardAdapter.attach();
     this.touchOverlay.mount(touchHost);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointerdown', this.onWindowPointerDown, { passive: true });
+      window.addEventListener('keydown', this.onWindowKeyDown, { passive: true });
+    }
   }
 
   public destroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointerdown', this.onWindowPointerDown);
+      window.removeEventListener('keydown', this.onWindowKeyDown);
+    }
     this.keyboardAdapter.detach();
     this.touchOverlay.unmount();
     this.buffer.clear();
   }
 
+  public getInputMode(): 'keyboard' | 'touch' | 'gamepad' {
+    return this.activeInputMode;
+  }
+
+  public setInputMode(mode: 'keyboard' | 'touch' | 'gamepad'): void {
+    if (this.activeInputMode === mode) return;
+    this.activeInputMode = mode;
+    this.syncTouchVisibility();
+  }
+
   public setTouchControlsVisible(visible: boolean): void {
-    this.touchOverlay.setVisible(visible);
+    this.gameplayControlsAllowed = visible;
+    this.syncTouchVisibility();
+  }
+
+  private syncTouchVisibility(): void {
+    this.touchOverlay.setVisible(this.gameplayControlsAllowed && this.activeInputMode === 'touch');
   }
 
   public setKeyboardEnabled(enabled: boolean): void {
