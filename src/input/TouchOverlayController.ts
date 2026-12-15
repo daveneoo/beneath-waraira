@@ -69,7 +69,7 @@ export class TouchOverlayController {
     root.style.setProperty('--ct-scale', String(this.scale));
     root.style.display = this.visible ? 'block' : 'none';
 
-    // Left zone: Adaptive D-Pad
+    // Left zone: Classic Console Cross D-Pad (with adaptive floating touch)
     const dpadZone = document.createElement('div');
     dpadZone.className = 'ct-dpad-zone';
     dpadZone.setAttribute('aria-label', 'Control direccional');
@@ -77,6 +77,9 @@ export class TouchOverlayController {
     const dpadBase = document.createElement('div');
     dpadBase.className = 'ct-dpad-base';
     dpadBase.innerHTML =
+      '<div class="ct-dpad-cross-v"></div>' +
+      '<div class="ct-dpad-cross-h"></div>' +
+      '<div class="ct-dpad-center"></div>' +
       '<span class="ct-arrow ct-up">▲</span>' +
       '<span class="ct-arrow ct-down">▼</span>' +
       '<span class="ct-arrow ct-left">◄</span>' +
@@ -87,7 +90,13 @@ export class TouchOverlayController {
     dpadBase.appendChild(dpadKnob);
     dpadZone.appendChild(dpadBase);
 
-    // Right zone: Dark Souls / Heretic Gods iconic circular buttons + golden contextual PICKUP diamond
+    // Right zone: Classic Xbox / PlayStation 4-Button Diamond + Shoulder LT/L2 pill
+    // 1:1 with KeyboardGamepadAdapter.ts:
+    //   A / Cross  (bottom) = Jump
+    //   B / Circle (right)  = Dodge / Parry
+    //   X / Square (left)   = Attack (tap light / hold heavy)
+    //   Y / Tri    (top)    = Interact / Pickup (!)
+    //   LT / L2    (top)    = Lamp ON/OFF (tap) / Termo (hold or swipe up)
     const rightCluster = document.createElement('div');
     rightCluster.className = 'ct-right-cluster';
 
@@ -96,19 +105,23 @@ export class TouchOverlayController {
     const svgDodge =
       '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 4A8 8 0 1 1 5.6 16.8L7.4 15.4A5.8 5.8 0 1 0 12 6.2V9L7.5 5.2L12 1.5V4Z" fill="currentColor"/></svg>';
     const svgLamp =
-      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 2.5C14.8 6.4 17 9.6 17 13A5 5 0 1 1 7 13C7 9.6 9.2 6.4 12 2.5ZM12 9.2C10.5 11.1 9.8 12.4 9.8 13.8A2.2 2.2 0 1 0 14.2 13.8C14.2 12.4 13.5 11.1 12 9.2Z" fill="currentColor"/></svg>';
+      '<svg viewBox="0 0 24 24" class="ct-ico ct-ico-sm"><path d="M12 2.5C14.8 6.4 17 9.6 17 13A5 5 0 1 1 7 13C7 9.6 9.2 6.4 12 2.5ZM12 9.2C10.5 11.1 9.8 12.4 9.8 13.8A2.2 2.2 0 1 0 14.2 13.8C14.2 12.4 13.5 11.1 12 9.2Z" fill="currentColor"/></svg>';
     const svgJump =
       '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M12 4L19 12H14.5V20H9.5V12H5L12 4Z" fill="currentColor"/></svg>';
     const svgPickup =
-      '<svg viewBox="0 0 24 24" class="ct-ico ct-ico-pickup"><path d="M11 4H13V14H11V4ZM11 16.5H13V19.5H11V16.5Z" fill="currentColor"/></svg>';
+      '<svg viewBox="0 0 24 24" class="ct-ico"><path d="M11 4H13V14H11V4ZM11 16.5H13V19.5H11V16.5Z" fill="currentColor"/></svg>';
 
-    const btnAttack = this.createIconButton('attack', 'ct-btn ct-btn-attack', svgSword, 'Atacar');
-    const btnDodge = this.createIconButton('dodgeParry', 'ct-btn ct-btn-dodge', svgDodge, 'Esquivar o Parry');
-    const btnLamp = this.createIconButton('lamp', 'ct-btn ct-btn-lamp', svgLamp, 'Lámpara o Termo');
-    const btnJump = this.createIconButton('jump', 'ct-btn ct-btn-jump', svgJump, 'Saltar');
-    const btnPickup = this.createIconButton('interact', 'ct-btn ct-btn-pickup', svgPickup, 'Recoger o Interactuar');
+    const diamond = document.createElement('div');
+    diamond.className = 'ct-diamond';
 
-    rightCluster.append(btnLamp, btnDodge, btnAttack, btnJump, btnPickup);
+    const btnAttack = this.createIconButton('attack', 'ct-btn ct-btn-attack', svgSword, 'Atacar (X)', 'X');
+    const btnDodge = this.createIconButton('dodgeParry', 'ct-btn ct-btn-dodge', svgDodge, 'Esquivar o Parry (B)', 'B');
+    const btnJump = this.createIconButton('jump', 'ct-btn ct-btn-jump', svgJump, 'Saltar (A)', 'A');
+    const btnPickup = this.createIconButton('interact', 'ct-btn ct-btn-pickup', svgPickup, 'Recoger o Interactuar (Y)', 'Y');
+    diamond.append(btnPickup, btnAttack, btnDodge, btnJump);
+
+    const btnLamp = this.createIconButton('lamp', 'ct-btn ct-btn-lamp', svgLamp, 'Lámpara o Termo (LT)', 'LT');
+    rightCluster.append(btnLamp, diamond);
     root.append(dpadZone, rightCluster);
     host.appendChild(root);
 
@@ -214,13 +227,15 @@ export class TouchOverlayController {
     key: RightButtonKey,
     className: string,
     svgMarkup: string,
-    ariaLabel: string
+    ariaLabel: string,
+    badgeLabel?: string
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = className;
     btn.setAttribute('aria-label', ariaLabel);
-    btn.innerHTML = svgMarkup;
+    const badge = badgeLabel ? `<span class="ct-badge">${badgeLabel}</span>` : '';
+    btn.innerHTML = `${svgMarkup}${badge}`;
     this.buttonEls.set(key, btn);
 
     btn.addEventListener('pointerdown', (e: PointerEvent) => {
@@ -408,6 +423,10 @@ export class TouchOverlayController {
     style.id = TOUCH_STYLE_ID;
     style.textContent = `
       .ct-overlay {
+        --ct-pad: clamp(104px, 28vmin, 150px);
+        --ct-btn-size: clamp(40px, 11.2vmin, 58px);
+        --ct-diamond-step: calc(var(--ct-btn-size) * 0.94);
+        --ct-diamond-size: calc(var(--ct-diamond-step) * 2 + var(--ct-btn-size));
         position: fixed;
         inset: 0;
         pointer-events: none;
@@ -415,14 +434,14 @@ export class TouchOverlayController {
         -webkit-user-select: none;
         touch-action: none;
         z-index: 40;
-        font-family: monospace;
+        font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
       }
       .ct-dpad-zone {
         position: absolute;
-        left: max(18px, env(safe-area-inset-left, 0px));
-        bottom: max(16px, env(safe-area-inset-bottom, 0px));
-        width: 176px;
-        height: 176px;
+        left: max(14px, env(safe-area-inset-left, 0px));
+        bottom: max(14px, env(safe-area-inset-bottom, 0px));
+        width: calc(var(--ct-pad) + 28px);
+        height: calc(var(--ct-pad) + 28px);
         pointer-events: auto;
         touch-action: none;
         display: flex;
@@ -433,60 +452,103 @@ export class TouchOverlayController {
       }
       .ct-dpad-base {
         position: relative;
-        width: 128px;
-        height: 128px;
+        width: var(--ct-pad);
+        height: var(--ct-pad);
         border-radius: 50%;
-        border: 2px solid rgba(190, 198, 200, 0.55);
-        background: radial-gradient(circle, rgba(20, 24, 28, 0.55), rgba(8, 10, 13, 0.72));
-        opacity: var(--ct-idle-opacity, 0.3);
-        transition: opacity 80ms ease;
+        border: 2px solid rgba(154, 164, 170, 0.58);
+        background: radial-gradient(circle, rgba(16, 20, 26, 0.62), rgba(8, 10, 13, 0.78));
+        box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.55);
+        opacity: calc(var(--ct-idle-opacity, 0.3) + 0.24);
+        transition: opacity 80ms ease, border-color 80ms ease;
       }
       .ct-dpad-base.ct-pressed {
-        opacity: var(--ct-active-opacity, 0.7);
-        border-color: rgba(232, 168, 92, 0.85);
+        opacity: var(--ct-active-opacity, 0.85);
+        border-color: rgba(232, 168, 92, 0.88);
+      }
+      .ct-dpad-cross-v,
+      .ct-dpad-cross-h {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: linear-gradient(145deg, rgba(44, 52, 60, 0.92), rgba(18, 22, 27, 0.95));
+        border: 1px solid rgba(154, 164, 170, 0.45);
+        border-radius: 6px;
+        pointer-events: none;
+      }
+      .ct-dpad-cross-v {
+        width: 34%;
+        height: 84%;
+      }
+      .ct-dpad-cross-h {
+        width: 84%;
+        height: 34%;
+      }
+      .ct-dpad-center {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 24%;
+        height: 24%;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle, rgba(12, 15, 20, 0.9), rgba(32, 38, 46, 0.7));
+        pointer-events: none;
       }
       .ct-dpad-knob {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 44px;
-        height: 44px;
+        width: 28%;
+        height: 28%;
         border-radius: 50%;
         transform: translate(-50%, -50%);
-        background: rgba(140, 151, 155, 0.45);
-        border: 2px solid rgba(212, 218, 214, 0.7);
+        background: radial-gradient(circle at 35% 35%, rgba(200, 208, 212, 0.42), rgba(100, 110, 118, 0.3));
+        border: 1.5px solid rgba(212, 218, 214, 0.55);
+        pointer-events: none;
       }
       .ct-arrow {
         position: absolute;
-        font-size: 12px;
-        color: rgba(212, 218, 214, 0.75);
+        font-size: clamp(9px, 2.3vmin, 12px);
+        color: rgba(212, 218, 214, 0.8);
         pointer-events: none;
+        line-height: 1;
       }
-      .ct-up { top: 8px; left: 50%; transform: translateX(-50%); }
-      .ct-down { bottom: 8px; left: 50%; transform: translateX(-50%); }
-      .ct-left { left: 10px; top: 50%; transform: translateY(-50%); }
-      .ct-right { right: 10px; top: 50%; transform: translateY(-50%); }
+      .ct-up { top: 12%; left: 50%; transform: translateX(-50%); }
+      .ct-down { bottom: 12%; left: 50%; transform: translateX(-50%); }
+      .ct-left { left: 12%; top: 50%; transform: translateY(-50%); }
+      .ct-right { right: 12%; top: 50%; transform: translateY(-50%); }
 
       .ct-right-cluster {
         position: absolute;
-        right: max(18px, env(safe-area-inset-right, 0px));
-        bottom: max(16px, env(safe-area-inset-bottom, 0px));
-        width: 210px;
-        height: 190px;
+        right: max(16px, env(safe-area-inset-right, 0px));
+        bottom: max(14px, env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(8px, 2vmin, 12px);
         pointer-events: none;
         transform: scale(var(--ct-scale, 1));
         transform-origin: bottom right;
       }
+      .ct-diamond {
+        position: relative;
+        width: var(--ct-diamond-size);
+        height: var(--ct-diamond-size);
+        pointer-events: none;
+      }
       .ct-btn {
         position: absolute;
+        width: var(--ct-btn-size);
+        height: var(--ct-btn-size);
         border-radius: 50%;
         pointer-events: auto;
         touch-action: none;
-        border: 2px solid rgba(154, 164, 170, 0.72);
+        border: 2px solid rgba(154, 164, 170, 0.78);
         box-shadow: inset 0 0 0 2px rgba(8, 10, 13, 0.85), 0 3px 10px rgba(0, 0, 0, 0.65);
-        background: radial-gradient(circle at 38% 32%, rgba(34, 40, 46, 0.88), rgba(10, 12, 16, 0.96));
+        background: radial-gradient(circle at 38% 32%, rgba(36, 42, 49, 0.9), rgba(10, 12, 16, 0.96));
         color: #E2E5E0;
-        opacity: calc(var(--ct-idle-opacity, 0.3) + 0.16);
+        opacity: calc(var(--ct-idle-opacity, 0.3) + 0.28);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -500,78 +562,123 @@ export class TouchOverlayController {
         inset: -12px;
       }
       .ct-ico {
-        width: 26px;
-        height: 26px;
+        width: 46%;
+        height: 46%;
         pointer-events: none;
         filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
       }
+      .ct-ico-sm {
+        width: 18px;
+        height: 18px;
+      }
+      .ct-badge {
+        position: absolute;
+        right: 4px;
+        bottom: 3px;
+        font-size: clamp(7px, 1.9vmin, 9px);
+        font-weight: 700;
+        line-height: 1;
+        padding: 1px 3px;
+        border-radius: 3px;
+        background: rgba(8, 10, 13, 0.82);
+        color: #D4DAD6;
+        letter-spacing: 0.2px;
+        pointer-events: none;
+      }
       .ct-btn.ct-pressed {
-        opacity: var(--ct-active-opacity, 0.85);
-        transform: scale(0.93);
-        border-color: #C43B31;
-        box-shadow: 0 0 14px rgba(196, 59, 49, 0.75), inset 0 0 8px rgba(196, 59, 49, 0.35);
+        opacity: var(--ct-active-opacity, 0.9);
+        transform: scale(0.92);
+        border-color: #E8A85C;
+        box-shadow: 0 0 14px rgba(232, 168, 92, 0.72), inset 0 0 8px rgba(232, 168, 92, 0.28);
       }
-      .ct-btn-lamp.ct-pressed,
       .ct-btn.ct-charged {
-        border-color: #FFB347;
-        box-shadow: 0 0 14px rgba(232, 146, 58, 0.85), inset 0 0 8px rgba(255, 179, 71, 0.35);
+        border-color: #FFF2C2;
+        box-shadow: 0 0 14px rgba(232, 146, 58, 0.88), inset 0 0 8px rgba(255, 179, 71, 0.35);
       }
-      .ct-btn-attack {
-        width: 66px;
-        height: 66px;
-        right: 6px;
-        bottom: 10px;
-        border-color: rgba(182, 62, 52, 0.78);
-        color: #F2D7D2;
-      }
-      .ct-btn-dodge {
-        width: 58px;
-        height: 58px;
-        right: 84px;
-        bottom: 58px;
-      }
-      .ct-btn-lamp {
-        width: 52px;
-        height: 52px;
-        right: 16px;
-        bottom: 112px;
-        border-color: rgba(209, 138, 62, 0.75);
-        color: #FFE4B5;
-      }
-      .ct-btn-jump {
-        width: 52px;
-        height: 52px;
-        right: 148px;
-        bottom: 8px;
-      }
+      /* Classic Xbox / PlayStation diamond positions */
       .ct-btn-pickup {
-        width: 44px;
-        height: 44px;
-        right: 92px;
-        bottom: 128px;
-        border-radius: 6px;
-        transform: rotate(45deg);
-        opacity: 0.22;
-        border-color: rgba(154, 164, 170, 0.55);
-      }
-      .ct-btn-pickup .ct-ico-pickup {
-        transform: rotate(-45deg);
-        width: 22px;
-        height: 22px;
-      }
-      .ct-btn-pickup.ct-pickup-ready {
-        opacity: 0.92;
-        border-color: #FFB347;
-        color: #FFF2C2;
-        box-shadow: 0 0 14px rgba(255, 179, 71, 0.8), inset 0 0 8px rgba(255, 179, 71, 0.32);
-        animation: ctPickupPulse 1.15s ease-in-out infinite;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        border-color: rgba(217, 164, 72, 0.72);
+        color: #F4DEAE;
       }
       .ct-btn-pickup.ct-pressed {
-        transform: rotate(45deg) scale(0.92);
+        transform: translateX(-50%) scale(0.92);
+      }
+      .ct-btn-pickup.ct-pickup-ready {
+        opacity: 0.96;
+        border-color: #FFB347;
+        color: #FFF2C2;
+        animation: ctPickupPulse 1.15s ease-in-out infinite;
+      }
+      .ct-btn-attack {
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        border-color: rgba(110, 152, 198, 0.82);
+        color: #DCEAF7;
+      }
+      .ct-btn-attack.ct-pressed {
+        transform: translateY(-50%) scale(0.92);
+        border-color: #82B7EE;
+      }
+      .ct-btn-dodge {
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        border-color: rgba(196, 77, 70, 0.86);
+        color: #F5D5D3;
+      }
+      .ct-btn-dodge.ct-pressed {
+        transform: translateY(-50%) scale(0.92);
+        border-color: #E85C54;
+      }
+      .ct-btn-jump {
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        border-color: rgba(98, 168, 118, 0.82);
+        color: #D8F0DF;
+      }
+      .ct-btn-jump.ct-pressed {
+        transform: translateX(-50%) scale(0.92);
+        border-color: #7ED496;
+      }
+      /* Shoulder pill button (LT / L2) above the diamond for Lamp / Termo */
+      .ct-btn-lamp {
+        position: relative;
+        width: clamp(78px, 20vmin, 108px);
+        height: clamp(30px, 7.6vmin, 38px);
+        border-radius: 999px;
+        gap: 6px;
+        border-color: rgba(209, 138, 62, 0.78);
+        color: #FFE4B5;
+      }
+      .ct-btn-lamp .ct-badge {
+        position: static;
+        background: transparent;
+        font-size: clamp(9px, 2.2vmin, 11px);
+        color: #F7C65E;
       }
       @keyframes ctPickupPulse {
         0%, 100% { box-shadow: 0 0 10px rgba(255, 179, 71, 0.55); }
         50% { box-shadow: 0 0 18px rgba(255, 210, 120, 0.95); }
+      }
+      @media (orientation: portrait) and (max-width: 600px) {
+        .ct-overlay {
+          --ct-pad: clamp(98px, 29vw, 132px);
+          --ct-btn-size: clamp(38px, 11.2vw, 48px);
+          --ct-diamond-step: calc(var(--ct-btn-size) * 0.9);
+        }
+        .ct-dpad-zone {
+          left: max(8px, env(safe-area-inset-left, 0px));
+          bottom: max(18px, env(safe-area-inset-bottom, 0px));
+        }
+        .ct-right-cluster {
+          right: max(10px, env(safe-area-inset-right, 0px));
+          bottom: max(18px, env(safe-area-inset-bottom, 0px));
+        }
       }
     `;
     document.head.appendChild(style);

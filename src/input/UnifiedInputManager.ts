@@ -48,11 +48,10 @@ export class UnifiedInputManager {
     this.touchOverlay = new TouchOverlayController(options);
     this.buffer = new InputBuffer();
 
-    const isTouchPrimary =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches;
-    this.activeInputMode = isTouchPrimary ? 'touch' : 'keyboard';
+    // Default to visible on-screen controller layout during gameplay so both mobile
+    // and desktop web testers immediately see the classic Xbox/PS buttons.
+    // Players can still hide them anytime via the top-right controller toggle or keyboard input.
+    this.activeInputMode = 'touch';
 
     this.onWindowPointerDown = (e: PointerEvent): void => {
       if (e.pointerType === 'touch') {
@@ -94,7 +93,30 @@ export class UnifiedInputManager {
     return this.activeInputMode;
   }
 
+  private lockedTouchVisible = false;
+
+  public setLockedTouchVisible(locked: boolean): void {
+    this.lockedTouchVisible = locked;
+    if (locked) {
+      this.activeInputMode = 'touch';
+    }
+    this.syncTouchVisibility();
+  }
+
+  public isLockedTouchVisible(): boolean {
+    return this.lockedTouchVisible;
+  }
+
+  public toggleTouchOverlayManual(): boolean {
+    const nextVisible = !(this.gameplayControlsAllowed && this.activeInputMode === 'touch');
+    this.lockedTouchVisible = nextVisible;
+    this.activeInputMode = nextVisible ? 'touch' : 'keyboard';
+    this.syncTouchVisibility();
+    return nextVisible;
+  }
+
   public setInputMode(mode: 'keyboard' | 'touch' | 'gamepad'): void {
+    if (this.lockedTouchVisible && mode === 'keyboard') return;
     if (this.activeInputMode === mode) return;
     this.activeInputMode = mode;
     this.syncTouchVisibility();

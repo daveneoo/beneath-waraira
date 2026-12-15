@@ -186,6 +186,14 @@ class GameServicesRegistry {
       'opacity:0.75'
     ].join(';');
 
+    const padToggleBtn = document.createElement('button');
+    padToggleBtn.type = 'button';
+    padToggleBtn.title = 'Mostrar / ocultar controles táctiles';
+    padToggleBtn.setAttribute('aria-label', 'Alternar controles en pantalla');
+    padToggleBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="4"/><path d="M8 10v4M6 12h4M15.5 11h.01M17.5 13h.01"/></svg>';
+    padToggleBtn.style.cssText = btnStyle;
+
     const helpBtn = document.createElement('button');
     helpBtn.type = 'button';
     helpBtn.title = 'Controles';
@@ -256,6 +264,17 @@ class GameServicesRegistry {
       helpBtn.style.borderColor = helpOpen ? '#E88B2E' : '#3A434B';
     });
 
+    padToggleBtn.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+    });
+    padToggleBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const visible = this.input.toggleTouchOverlayManual();
+      padToggleBtn.style.borderColor = visible ? '#E88B2E' : '#3A434B';
+      padToggleBtn.style.color = visible ? '#E88B2E' : '#C4CECA';
+    });
+
+    root.appendChild(padToggleBtn);
     root.appendChild(helpBtn);
     root.appendChild(muteBtn);
     document.body.appendChild(root);
