@@ -21,6 +21,7 @@ export interface PlayerSnapshotForAI {
   inWaterOrLowScaffold: boolean;
   isClimbing: boolean;
   activeLadderX: number | null;
+  safeBarrelX?: number | null;
 }
 
 /**
@@ -97,7 +98,11 @@ export class HollowedActor {
       .setDepth(RENDER_DEPTHS.ENEMIES);
 
     if (spawn.type === 'hollowed_crawler') {
-      this.sprite.setScale(1, 0.78);
+      // El Arrastrado: amenaza baja y encorvada
+      this.sprite.setScale(1.04, 0.72);
+    } else if (spawn.type === 'hollowed_watcher') {
+      // Vigía de Ceniza: silueta más alta y vigilante, sensible a la luz
+      this.sprite.setScale(0.96, 1.08);
     }
   }
 

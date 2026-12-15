@@ -47,6 +47,7 @@ export class HudRenderer {
   private currentWeaponId: WeaponId = 'weapon_forged_rebar';
   private currentLampOn = true;
   private activeBanner: ActiveBanner | null = null;
+  private readonly bannerQueue: ActiveBanner[] = [];
   private lastSectorName = '';
 
   constructor(
@@ -71,13 +72,14 @@ export class HudRenderer {
     this.barsGraphics = scene.add.graphics();
     this.rootContainer.add(this.barsGraphics);
 
-    // Weapon Icon inside (0, 15) 14x14 frame -> center (7, 22)
+    // Phase 1 HUD Audit: reserve [NOMBRE] & weapon details for Intro / Pause / Rest.
+    // Gameplay HUD prioritizes HP, Stamina, Lamp (separated), Thermos pips, and Embers.
     this.weaponIcon = scene.add
       .image(7, 22, TEXTURE_KEYS.ICON_WEAPON_REBAR)
-      .setOrigin(0.5, 0.5);
+      .setOrigin(0.5, 0.5)
+      .setVisible(false);
     this.rootContainer.add(this.weaponIcon);
 
-    // [NOMBRE] Plaque at (18, 18), strictly bounded within X: 18..82 (64px)
     const nameFontStyle: Phaser.Types.GameObjects.Text.TextStyle = {
       fontFamily: 'Georgia, "Times New Roman", serif',
       fontSize: '8px',
@@ -87,20 +89,21 @@ export class HudRenderer {
     this.nameShadowText = scene.add
       .text(19, 19, 'SIN NOMBRE', { ...nameFontStyle, color: PALETTE.ABYSS_VOID })
       .setOrigin(0, 0)
-      .setResolution(2);
+      .setResolution(2)
+      .setVisible(false);
     this.nameText = scene.add
       .text(18, 18, 'SIN NOMBRE', nameFontStyle)
       .setOrigin(0, 0)
-      .setResolution(2);
+      .setResolution(2)
+      .setVisible(false);
     this.rootContainer.add([this.nameShadowText, this.nameText]);
 
-    // Lamp Status Icon inside (84, 0) 22x22 frame -> center (95, 11)
+    // Lamp Status Icon cleanly separated at (82, 0) 22x22 frame -> center (93, 11)
     this.lampIcon = scene.add
-      .image(95, 11, TEXTURE_KEYS.ICON_LAMP_ON)
+      .image(93, 11, TEXTURE_KEYS.ICON_LAMP_ON)
       .setOrigin(0.5, 0.5);
     this.rootContainer.add(this.lampIcon);
 
-    // Subtle ember count + visible equipped weapon tag positioned cleanly below top-left HUD block
     this.weaponLabelText = scene.add
       .text(originX, 42, 'CABILLA · EQUIL.', {
         fontFamily: 'Georgia, "Times New Roman", serif',
@@ -113,10 +116,11 @@ export class HudRenderer {
       .setOrigin(0, 0)
       .setScrollFactor(0, 0)
       .setDepth(RENDER_DEPTHS.HUD_BASE)
-      .setResolution(2);
+      .setResolution(2)
+      .setVisible(false);
 
     this.embersText = scene.add
-      .text(originX, 52, 'BRASAS 0', {
+      .text(originX, 27, 'BRASAS 0', {
         fontFamily: 'Georgia, "Times New Roman", serif',
         fontSize: '7px',
         color: PALETTE.ASH_MOTE,
@@ -181,7 +185,9 @@ export class HudRenderer {
         color: PALETTE.FIRE_GOLD,
         stroke: PALETTE.ABYSS_VOID,
         strokeThickness: 3,
-        letterSpacing: 2
+        letterSpacing: 2,
+        align: 'center',
+        wordWrap: { width: Math.max(180, viewportWidth - 64) }
       })
       .setOrigin(0.5, 0.5)
       .setResolution(2);
@@ -191,7 +197,9 @@ export class HudRenderer {
         fontSize: '8px',
         color: PALETTE.BONE_PALE,
         stroke: PALETTE.ABYSS_VOID,
-        strokeThickness: 2
+        strokeThickness: 2,
+        align: 'center',
+        wordWrap: { width: Math.max(180, viewportWidth - 72) }
       })
       .setOrigin(0.5, 0.5)
       .setResolution(2);
@@ -200,7 +208,6 @@ export class HudRenderer {
 
   setVisible(visible: boolean): void {
     this.rootContainer.setVisible(visible);
-    this.weaponLabelText.setVisible(visible);
     this.embersText.setVisible(visible);
     if (!visible) {
       this.promptBg.clear();
@@ -209,20 +216,48 @@ export class HudRenderer {
     }
   }
 
+  public getQueuedBannerCount(): number {
+    return this.bannerQueue.length;
+  }
+
   showBanner(
     title: string,
     subtitle = '',
     style: BannerStyle = 'ember',
-    durationMs = 2800
+    durationMs = 2400
   ): void {
-    const isDiscreet = style === 'sector';
-    this.activeBanner = {
+    const next: ActiveBanner = {
       title: title.toUpperCase(),
       subtitle,
       style,
       elapsedMs: 0,
-      durationMs: isDiscreet ? Math.min(durationMs, 1700) : durationMs
+      durationMs: style === 'sector' ? Math.min(durationMs, 1700) : durationMs
     };
+
+    if (style === 'death') {
+      this.bannerQueue.length = 0;
+      this.activateBanner(next);
+      return;
+    }
+
+    if (this.activeBanner) {
+      const lastQueued = this.bannerQueue[this.bannerQueue.length - 1];
+      if (this.activeBanner.title === next.title || lastQueued?.title === next.title) {
+        return;
+      }
+      if (this.bannerQueue.length < 4) {
+        this.bannerQueue.push(next);
+      }
+      return;
+    }
+
+    this.activateBanner(next);
+  }
+
+  private activateBanner(banner: ActiveBanner): void {
+    this.activeBanner = banner;
+    const style = banner.style;
+    const isTopNonBlocking = style === 'sector' || style === 'ember';
 
     const titleColor =
       style === 'death'
@@ -233,17 +268,22 @@ export class HudRenderer {
             ? PALETTE.BONE_PALE
             : PALETTE.PALE_PLASTER;
 
-    // Discreet top-center header for sectors (never blocks combat); solemn center band for major events
-    this.bannerContainer.setY(isDiscreet ? 22 : Math.round(this.viewportH * 0.4));
-    this.bannerTitle.setFontSize(isDiscreet ? '9px' : '14px');
-    this.bannerTitle.setY(isDiscreet ? -3 : -4);
-    this.bannerSubtitle.setFontSize(isDiscreet ? '6px' : '8px');
-    this.bannerSubtitle.setY(isDiscreet ? 7 : 11);
+    this.bannerContainer.setY(
+      style === 'death'
+        ? Math.round(this.viewportH * 0.46)
+        : isTopNonBlocking
+          ? 24
+          : Math.round(this.viewportH * 0.36)
+    );
+    this.bannerTitle.setFontSize(style === 'death' ? '14px' : isTopNonBlocking ? '10px' : '12px');
+    this.bannerTitle.setY(isTopNonBlocking ? -3 : -5);
+    this.bannerSubtitle.setFontSize(isTopNonBlocking ? '6.5px' : '8px');
+    this.bannerSubtitle.setY(isTopNonBlocking ? 8 : 11);
 
-    this.bannerTitle.setText(this.activeBanner.title);
+    this.bannerTitle.setText(banner.title);
     this.bannerTitle.setColor(titleColor);
-    this.bannerSubtitle.setText(subtitle);
-    this.bannerSubtitle.setVisible(subtitle.length > 0);
+    this.bannerSubtitle.setText(banner.subtitle);
+    this.bannerSubtitle.setVisible(banner.subtitle.length > 0);
     this.redrawBannerStrip(style);
     this.bannerContainer.setVisible(true);
     this.bannerContainer.setAlpha(0);
@@ -251,27 +291,24 @@ export class HudRenderer {
 
   private redrawBannerStrip(style: BannerStyle): void {
     this.bannerBg.clear();
-    if (style === 'sector') {
-      // Compact subtle underline only — NO full-width dark strip blocking gameplay
-      const lineW = 72;
+    if (style === 'sector' || style === 'ember') {
+      const lineW = style === 'ember' ? 112 : 76;
       const cx = Math.round(this.viewportW / 2);
-      this.bannerBg.fillStyle(PALETTE_INT.UI_FRAME, 0.55);
-      this.bannerBg.fillRect(cx - Math.floor(lineW / 2), 2, lineW, 1);
+      const col = style === 'ember' ? PALETTE_INT.LAMP_AMBER : PALETTE_INT.UI_FRAME;
+      this.bannerBg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.56);
+      this.bannerBg.fillRect(cx - Math.floor(lineW / 2) - 18, -11, lineW + 36, 26);
+      this.bannerBg.fillStyle(col, 0.7);
+      this.bannerBg.fillRect(cx - Math.floor(lineW / 2), 14, lineW, 1);
       return;
     }
 
     const stripH = 44;
     const halfH = Math.floor(stripH / 2);
-    this.bannerBg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.78);
+    this.bannerBg.fillStyle(PALETTE_INT.ABYSS_VOID, 0.84);
     this.bannerBg.fillRect(0, -halfH, this.viewportW, stripH);
 
-    const ruleColor =
-      style === 'death'
-        ? PALETTE_INT.BLOOD_DRY
-        : style === 'ember'
-          ? PALETTE_INT.LAMP_AMBER
-          : PALETTE_INT.UI_FRAME;
-    this.bannerBg.fillStyle(ruleColor, 0.75);
+    const ruleColor = style === 'death' ? PALETTE_INT.BLOOD_DRY : PALETTE_INT.UI_FRAME;
+    this.bannerBg.fillStyle(ruleColor, 0.78);
     this.bannerBg.fillRect(24, -halfH, this.viewportW - 48, 1);
     this.bannerBg.fillRect(24, halfH - 1, this.viewportW - 48, 1);
   }
@@ -363,36 +400,21 @@ export class HudRenderer {
       g.fillRect(1, 9, stW, 3);
     }
 
-    // Weapon Box Frame (0, 15) 14x14
-    g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.92);
-    g.fillRect(-1, 14, 16, 16);
-    g.fillStyle(PALETTE_INT.UI_FRAME, 1);
-    g.fillRect(0, 15, 14, 14);
-    g.fillStyle(PALETTE_INT.TUNNEL_SHADOW, 1);
-    g.fillRect(1, 16, 12, 12);
-
     if (state.equippedWeaponId !== this.currentWeaponId) {
       this.currentWeaponId = state.equippedWeaponId;
       this.weaponIcon.setTexture(this.resolveWeaponIconKey(state.equippedWeaponId));
       this.weaponLabelText.setText(this.resolveWeaponLabel(state.equippedWeaponId));
     }
 
-    // Engraved Name Plaque (18, 18) — clamped 1..12 chars so it stays strictly inside X: 18..82
-    const safeName = (state.engravedName || 'SIN NOMBRE').slice(0, 12);
-    if (this.nameText.text !== safeName) {
-      this.nameText.setText(safeName);
-      this.nameShadowText.setText(safeName);
-    }
-
-    // Lamp Box Frame (84, 0) 22x22 — ZERO overlap with [NOMBRE]!
+    // Lamp Box Frame cleanly separated at (82, 0) 22x22
     g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.92);
-    g.fillRect(83, -1, 24, 24);
+    g.fillRect(81, -1, 24, 24);
     g.fillStyle(state.lampOn ? PALETTE_INT.OXIDE_MID : PALETTE_INT.UI_FRAME, 1);
-    g.fillRect(84, 0, 22, 22);
+    g.fillRect(82, 0, 22, 22);
     g.fillStyle(PALETTE_INT.WET_CONCRETE_DARK, 1);
-    g.fillRect(85, 1, 20, 20);
+    g.fillRect(83, 1, 20, 20);
     g.fillStyle(PALETTE_INT.TUNNEL_SHADOW, 1);
-    g.fillRect(86, 2, 18, 18);
+    g.fillRect(84, 2, 18, 18);
 
     if (state.lampOn !== this.currentLampOn) {
       this.currentLampOn = state.lampOn;
@@ -404,10 +426,10 @@ export class HudRenderer {
       state.lampFlickering ? 0.55 + Math.sin(this.elapsedSec * 36) * 0.35 : 1
     );
 
-    // Ember Thermos Charge Pips at (84, 24) 22x6 (3 drops of 4x5px)
+    // Ember Thermos Charge Pips at (82, 24) 22x6 (3 drops of 4x5px)
     const maxCharges = Math.max(1, Math.min(4, state.thermosMaxCharges));
     for (let i = 0; i < maxCharges; i++) {
-      const px = 85 + i * 7;
+      const px = 83 + i * 7;
       const py = 25;
       const filled = i < state.thermosCharges;
       g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.9);
@@ -489,9 +511,14 @@ export class HudRenderer {
       const fadeOutMs = 550;
 
       if (t >= dur) {
-        this.activeBanner = null;
-        this.bannerContainer.setVisible(false);
-        this.bannerContainer.setAlpha(0);
+        const nextQueued = this.bannerQueue.shift() ?? null;
+        if (nextQueued) {
+          this.activateBanner(nextQueued);
+        } else {
+          this.activeBanner = null;
+          this.bannerContainer.setVisible(false);
+          this.bannerContainer.setAlpha(0);
+        }
       } else {
         let alpha = 1;
         if (t < fadeInMs) {
@@ -512,17 +539,19 @@ export class HudRenderer {
     const originX = Math.round(this.safeInsetLeft + 10);
     this.rootContainer.setPosition(originX, 10);
     this.weaponLabelText.setPosition(originX, 42);
-    this.embersText.setPosition(originX, 52);
+    this.embersText.setPosition(originX, 27);
     this.promptText.setPosition(Math.round(width / 2), height - 66);
     this.bossContainer.setPosition(Math.round(width / 2), height - 44);
-    this.bannerContainer.setPosition(
-      0,
-      this.activeBanner?.style === 'sector' ? 22 : Math.round(height * 0.4)
-    );
+    this.bannerTitle.setWordWrapWidth(Math.max(180, width - 64));
+    this.bannerSubtitle.setWordWrapWidth(Math.max(180, width - 72));
     this.bannerTitle.setX(Math.round(width / 2));
     this.bannerSubtitle.setX(Math.round(width / 2));
 
     if (this.activeBanner) {
+      const isTop = this.activeBanner.style === 'sector' || this.activeBanner.style === 'ember';
+      this.bannerContainer.setY(
+        this.activeBanner.style === 'death' ? Math.round(height * 0.46) : isTop ? 24 : Math.round(height * 0.36)
+      );
       this.redrawBannerStrip(this.activeBanner.style);
     }
   }

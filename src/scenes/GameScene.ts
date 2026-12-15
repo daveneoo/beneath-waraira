@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {
+  CAMERA_CONSTANTS,
   COMBAT_CONSTANTS,
   LAMP_CONSTANTS,
   PHYSICS,
@@ -52,6 +53,7 @@ import {
 import { CombatSystem, type IncomingEnemyAttack } from '../systems/CombatSystem';
 import { LampLightSystem } from '../systems/LampLightSystem';
 import { StaminaSystem } from '../systems/StaminaSystem';
+import { PauseOverlay } from '../ui/PauseOverlay';
 import { PlaytestSurveyOverlay } from '../ui/PlaytestSurveyOverlay';
 import { SCENE_KEYS } from './BootScene';
 
@@ -110,7 +112,7 @@ interface LadderVisual {
 }
 
 interface InteractableCandidate {
-  kind: 'barrel' | 'pickup' | 'shortcut' | 'ashMark' | 'loreNote';
+  kind: 'barrel' | 'pickup' | 'shortcut' | 'ashMark' | 'loreNote' | 'controlSwitch' | 'surfaceExit';
   id: string;
   x: number;
   y: number;
@@ -211,6 +213,13 @@ export class GameScene extends Phaser.Scene {
   private hydraulicGateSprite: Phaser.GameObjects.Image | null = null;
   private bossGateSprite: Phaser.GameObjects.Graphics | null = null;
   private bossGateLocked = false;
+  private controlPuzzleStep = 0;
+  private controlPuzzleSolved = false;
+  private readonly controlSwitches = [
+    { id: 'switch_1', label: 'I', order: 2, x: 142 * 16, y: 37 * 16 },
+    { id: 'switch_2', label: 'II', order: 1, x: 148 * 16, y: 37 * 16 },
+    { id: 'switch_3', label: 'III', order: 3, x: 154 * 16, y: 37 * 16 }
+  ];
   private ashMarkSprite: Phaser.GameObjects.Image | null = null;
   private loreNotePos: Vec2 | null = null;
   private secretDefs: LevelSecretDef[] = [];
@@ -249,6 +258,9 @@ export class GameScene extends Phaser.Scene {
   private openSkyRatio = 0;
   private camScrollX = 0;
   private camScrollY = 0;
+  private camLookAheadX = 0;
+  private camFallOffsetY = 0;
+  private reducedMotion = false;
   private shakeAmp = 0;
   private shakeDurationMs = 0;
   private shakeElapsedMs = 0;
@@ -262,6 +274,8 @@ export class GameScene extends Phaser.Scene {
   private fpsSampleMs = 0;
   private fpsFrames = 0;
   private readonly playtestSurvey = new PlaytestSurveyOverlay();
+  private readonly pauseOverlay = new PauseOverlay();
+  private isPaused = false;
 
   // Reusable per-frame arrays & pre-allocated slots (zero hot-loop GC churn)
   private readonly activeLights: LightSourcePoint[] = [];
@@ -391,6 +405,12 @@ export class GameScene extends Phaser.Scene {
     this.syncAshMarkVisual();
 
     // 3. Snap camera immediately to player
+    this.reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.camLookAheadX = 0;
+    this.camFallOffsetY = 0;
     this.camScrollX = Math.max(
       0,
       Math.min(this.world.worldWidthPx - vw, this.playerX - vw * 0.42)
@@ -427,6 +447,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   public override update(_time: number, delta: number): void {
+    if (this.isPaused) {
+      return;
+    }
     const dtSec = Math.min(0.05, delta / 1000);
 
     this.fixedTimestep.advance(delta, (fixedDtSec) => {
@@ -462,6 +485,11 @@ export class GameScene extends Phaser.Scene {
       this.jumpedIntentionally,
       this.rolledOffLedge
     );
+
+    if (input.pausePressed && !this.isDying && !this.isPaused) {
+      this.openPauseMenu();
+      return;
+    }
 
     // Contextual Up-arrow interact when NOT on a ladder
     const onLadderNow = this.world.findOverlappingLadder(
@@ -920,6 +948,7 @@ export class GameScene extends Phaser.Scene {
           worldY: this.playerY,
           volume: 0.7
         });
+        this.ash.emitBurst(this.playerX, this.playerY - 2, 4, 'ash');
         if (this.groundMaterial === 'puddle') {
           this.waterRenderer.spawnSplash(this.playerX, this.playerY, 0.7);
         }
@@ -992,7 +1021,11 @@ export class GameScene extends Phaser.Scene {
       });
       if (result.hit) {
         enemy.applyHitResult(target.hp, target.poise, result.knockbackVx, result.killed);
-        this.hitstop.trigger(result.critical ? 5 : 3); // ~45ms hitstop feel
+        this.hitstop.trigger(
+          result.critical || move.id === 'heavy'
+            ? COMBAT_CONSTANTS.HEAVY_HITSTOP_FRAMES
+            : COMBAT_CONSTANTS.LIGHT_HITSTOP_FRAMES
+        );
         this.ash.emitBurst(enemy.x, enemy.y - 16, result.critical ? 16 : 8, result.critical ? 'parry' : 'hit');
         this.triggerCameraShake(result.critical ? 4 : move.id === 'heavy' ? 3 : 1.5, result.critical ? 200 : 100);
         if (result.killed) {
@@ -1149,6 +1182,22 @@ export class GameScene extends Phaser.Scene {
     stepCtx: PlayerStepContext,
     onEnemyParried?: (staggerFrames: number) => void
   ): void {
+    // Protect lit Barril de Brasa sanctuary: enemies will not damage player resting within 44px of a lit barrel
+    for (const b of this.barrels) {
+      if (b.lit && Math.abs(this.playerX - b.x) <= 44 && Math.abs(this.playerY - b.y) <= 32) {
+        return;
+      }
+    }
+
+    // Prevent unavoidable off-screen damage (enemy origin outside camera viewport + 24px margin)
+    const cam = this.cameras.main;
+    if (
+      attack.originX < cam.scrollX - 24 ||
+      attack.originX > cam.scrollX + cam.width + 24
+    ) {
+      return;
+    }
+
     const res = this.combat.resolveEnemyAttackOnPlayer({
       attack,
       playerHurtbox,
@@ -1195,6 +1244,8 @@ export class GameScene extends Phaser.Scene {
     this.isDying = true;
     this.playerHp = 0;
     this.deathRespawnTimerMs = 2400;
+    this.nearestInteractable = null;
+    gameServices.input.setTouchControlsVisible(false);
     this.hitstop.trigger(8, 'death');
 
     // Persist Ash Mark at last safe solid ground (anti-softlock)
@@ -1243,10 +1294,20 @@ export class GameScene extends Phaser.Scene {
     this.thermosCharges = this.thermosMaxCharges;
     this.stamina.resetFull();
     this.lamp.clearDisruption();
+    gameServices.input.setTouchControlsVisible(true);
 
     this.respawnStandardWorldEntities();
     this.spawnPlayerFromSave();
     this.syncAshMarkVisual();
+
+    if (gameServices.activeSave.deathCount === 1) {
+      this.hud.showBanner(
+        'MARCA DE CENIZA',
+        'Tu ceniza aguarda donde caíste. Recupérala para recobrar tus Brasas.',
+        'memory',
+        2600
+      );
+    }
 
     const dummyCtx: PlayerStepContext = {
       input: gameServices.input.sample(0, true, false, false),
@@ -1270,6 +1331,51 @@ export class GameScene extends Phaser.Scene {
   private tryInteract(stepCtx: PlayerStepContext): void {
     const candidate = this.nearestInteractable;
     if (!candidate) return;
+
+    if (candidate.kind === 'surfaceExit') {
+      gameServices.audio.playSfx('shortcut_unlock');
+      this.cameras.main.fadeOut(450, 8, 10, 13);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.scene.start(SCENE_KEYS.SURFACE_ENDING);
+      });
+      return;
+    }
+
+    if (candidate.kind === 'controlSwitch' && !this.controlPuzzleSolved) {
+      const sw = this.controlSwitches.find((s) => s.id === candidate.id);
+      if (!sw) return;
+      const expectedOrder = this.controlPuzzleStep + 1;
+      if (sw.order === expectedOrder) {
+        this.controlPuzzleStep += 1;
+        gameServices.audio.playSfx('item_pickup', { worldX: sw.x, worldY: sw.y });
+        this.ash.emitBurst(sw.x, sw.y - 12, 8, 'ember');
+        if (this.controlPuzzleStep >= 3) {
+          this.controlPuzzleSolved = true;
+          this.embers += 35;
+          gameServices.audio.playSfx('shortcut_unlock', { worldX: sw.x, worldY: sw.y });
+          this.hud.showBanner(
+            'ENERGÍA RESTAURADA',
+            'El generador de emergencia activa el atajo de la estación.',
+            'ember',
+            2600
+          );
+          const sc = this.shortcuts.find((s) => !s.activated);
+          if (sc) this.activateShortcut(sc);
+        } else {
+          this.hud.showBanner(`INTERRUPTOR ${sw.label}`, 'Circuito acoplado.', 'sector', 1200);
+        }
+      } else {
+        this.controlPuzzleStep = 0;
+        gameServices.audio.playSfx('parry_whiff', { worldX: sw.x, worldY: sw.y });
+        this.hud.showBanner(
+          'SECUENCIA INCORRECTA',
+          'Enciende la lámpara frente al tablero para leer la secuencia.',
+          'sector',
+          1800
+        );
+      }
+      return;
+    }
 
     if (candidate.kind === 'barrel') {
       const barrel = this.barrels.find((b) => b.def.id === candidate.id);
@@ -1498,14 +1604,17 @@ export class GameScene extends Phaser.Scene {
     this.hud.showBanner(
       defeat.title,
       formatDiegeticText(defeat.subtitle, gameServices.activeSave.player.engravedName),
+      'memory',
+      3200
+    );
+    this.hud.showBanner(
+      'ACCESO A LA SUPERFICIE ABIERTO',
+      'Avanza hacia el borde este para subir sobre el valle.',
       'ember',
-      3600
+      3000
     );
     this.triggerCameraShake(4.0, 260);
     this.ash.emitBurst(this.bossActor.x, this.bossActor.y - 32, 26, 'ember');
-    this.time.delayedCall(3200, () => {
-      this.openPlaytestSurvey();
-    });
   }
 
   private openPlaytestSurvey(): void {
@@ -1610,19 +1719,46 @@ export class GameScene extends Phaser.Scene {
       vis.sprite.setPosition(vis.baseX + jitterX, vis.baseY);
     }
 
-    // 3. Smooth pixel-snapped camera follow + directional combat punch + micro shake
-    const lookAhead = facing * 24;
-    const targetCamX = Math.max(
-      0,
-      Math.min(this.world.worldWidthPx - vw, this.playerX + lookAhead - vw * 0.5)
+    // 3. Smooth pixel-snapped camera: deadzone, 12% horizontal lookahead, fall preview, boss bounds & reduced motion
+    const isClimbing = this.playerFSM.getState() === 'Climb';
+    const desiredLookAhead = isClimbing ? 0 : facing * Math.round(vw * CAMERA_CONSTANTS.LOOKAHEAD_RATIO);
+    this.camLookAheadX +=
+      (desiredLookAhead - this.camLookAheadX) * Math.min(1, dtSec * CAMERA_CONSTANTS.LOOKAHEAD_LERP_RATE);
+
+    const desiredFallPreview =
+      !this.playerGrounded && this.playerVy > CAMERA_CONSTANTS.FALL_PREVIEW_VY_PX
+        ? CAMERA_CONSTANTS.FALL_PREVIEW_OFFSET_PX
+        : 0;
+    this.camFallOffsetY += (desiredFallPreview - this.camFallOffsetY) * Math.min(1, dtSec * 4.5);
+
+    const minCamX =
+      this.bossActor && this.bossActor.isEngaged() ? 194 * this.level.tileSize : 0;
+    const maxCamX =
+      this.bossActor && this.bossActor.isEngaged()
+        ? Math.max(minCamX, 240 * this.level.tileSize - vw)
+        : Math.max(0, this.world.worldWidthPx - vw);
+
+    const rawTargetX = Math.max(
+      minCamX,
+      Math.min(maxCamX, this.playerX + this.camLookAheadX - vw * 0.5)
     );
-    const targetCamY = Math.max(
+    const rawTargetY = Math.max(
       0,
-      Math.min(this.world.worldHeightPx - vh, this.playerY - vh * 0.6)
+      Math.min(this.world.worldHeightPx - vh, this.playerY + this.camFallOffsetY - vh * 0.6)
     );
-    const followRate = Math.min(1, dtSec * 6.5);
-    this.camScrollX += (targetCamX - this.camScrollX) * followRate;
-    this.camScrollY += (targetCamY - this.camScrollY) * followRate;
+
+    // Deadzone prevents micro-jitter when turning or stepping on ladders
+    const dxCam = rawTargetX - this.camScrollX;
+    const dyCam = rawTargetY - this.camScrollY;
+    const followRate = Math.min(1, dtSec * CAMERA_CONSTANTS.FOLLOW_RATE);
+    if (Math.abs(dxCam) > CAMERA_CONSTANTS.DEADZONE_X_PX || !isClimbing) {
+      this.camScrollX += dxCam * followRate;
+    }
+    if (Math.abs(dyCam) > CAMERA_CONSTANTS.DEADZONE_Y_PX || desiredFallPreview > 0) {
+      this.camScrollY += dyCam * followRate;
+    }
+
+    const motionScale = this.reducedMotion ? CAMERA_CONSTANTS.REDUCED_MOTION_SHAKE_SCALE : 1;
 
     if (Math.abs(this.punchX) > 0.05 || Math.abs(this.punchY) > 0.05) {
       const punchDecay = Math.exp(-dtSec * 22);
@@ -1639,15 +1775,15 @@ export class GameScene extends Phaser.Scene {
       this.shakeElapsedMs += dtSec * 1000;
       const t = Math.min(1, this.shakeElapsedMs / this.shakeDurationMs);
       const decay = (1 - t) * (1 - t);
-      shakeX = Math.round((Math.random() * 2 - 1) * this.shakeAmp * decay);
-      shakeY = Math.round((Math.random() * 2 - 1) * this.shakeAmp * decay);
+      shakeX = Math.round((Math.random() * 2 - 1) * this.shakeAmp * decay * motionScale);
+      shakeY = Math.round((Math.random() * 2 - 1) * this.shakeAmp * decay * motionScale);
       if (t >= 1) {
         this.shakeDurationMs = 0;
       }
     }
 
-    const scrollX = Math.round(this.camScrollX + this.punchX + shakeX);
-    const scrollY = Math.round(this.camScrollY + this.punchY + shakeY);
+    const scrollX = Math.round(this.camScrollX + this.punchX * motionScale + shakeX);
+    const scrollY = Math.round(this.camScrollY + this.punchY * motionScale + shakeY);
     this.cameras.main.setScroll(scrollX, scrollY);
 
     // 4. Parallax
@@ -1816,8 +1952,8 @@ export class GameScene extends Phaser.Scene {
     hud.embers = this.embers;
     hud.currentSectorName = this.currentSector?.name ?? '';
     hud.currentSectorSubtitle = this.currentSector?.subtitle ?? '';
-    hud.contextPrompt = this.nearestInteractable?.prompt ?? null;
-    gameServices.input.getTouchOverlay().setInteractHighlight(this.nearestInteractable !== null);
+    hud.contextPrompt = this.isDying ? null : (this.nearestInteractable?.prompt ?? null);
+    gameServices.input.getTouchOverlay().setInteractHighlight(!this.isDying && this.nearestInteractable !== null);
     this.drawWorldEnemyBarsAndMarkers();
     if (this.bossActor && this.bossActor.isEngaged()) {
       this.bossBarReusable.bossId = this.bossActor.id;
@@ -2433,6 +2569,40 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
+    // Fase 5: Control Room 3-Switch environmental puzzle (S05)
+    if (!this.controlPuzzleSolved) {
+      for (const sw of this.controlSwitches) {
+        consider(
+          {
+            kind: 'controlSwitch',
+            id: sw.id,
+            x: sw.x,
+            y: sw.y,
+            prompt: `[▲ / E] INTERRUPTOR ${sw.label}`
+          },
+          24
+        );
+      }
+    }
+
+    // Fase 6: Surface Exit at far east of S07 once boss is defeated
+    const bossCleared =
+      this.bossActor !== null &&
+      (!this.bossActor.alive ||
+        gameServices.activeSave.worldState.defeatedBosses.includes(this.bossActor.id));
+    if (bossCleared) {
+      consider(
+        {
+          kind: 'surfaceExit',
+          id: 'surface_exit_s07',
+          x: 236 * this.level.tileSize,
+          y: 37 * this.level.tileSize,
+          prompt: '[▲ / E] SUBIR A LA SUPERFICIE'
+        },
+        36
+      );
+    }
+
     const mark = gameServices.activeSave.ashMark;
     if (mark && mark.active) {
       consider(
@@ -2994,6 +3164,31 @@ export class GameScene extends Phaser.Scene {
       drawTelegraphStar(this.bossActor.x, this.bossActor.y - 72);
     }
 
+    // Fase 5: Lamp-revealed Control Room switch markers & II·I·III sequence clue in S05
+    if (!this.controlPuzzleSolved) {
+      for (const sw of this.controlSwitches) {
+        const active = sw.order <= this.controlPuzzleStep;
+        g.fillStyle(PALETTE_INT.ABYSS_VOID, 0.9);
+        g.fillRect(sw.x - 4, sw.y - 14, 8, 12);
+        g.fillStyle(active ? PALETTE_INT.FIRE_GOLD : PALETTE_INT.UI_FRAME, 0.9);
+        g.fillRect(sw.x - 2, sw.y - 12, 4, 4);
+      }
+      if (this.lamp.isOn() && Math.abs(this.playerX - 148 * 16) < 120 && Math.abs(this.playerY - 37 * 16) < 48) {
+        // Luminous sequence dots above switches revealed ONLY with Lamp ON: II (1st), I (2nd), III (3rd)
+        const hints: Array<[number, number]> = [
+          [148 * 16, 1],
+          [142 * 16, 2],
+          [154 * 16, 3]
+        ];
+        for (const [hx, count] of hints) {
+          for (let d = 0; d < count; d++) {
+            g.fillStyle(PALETTE_INT.FIRE_GOLD, 0.85);
+            g.fillRect(hx - count * 2 + d * 4, 37 * 16 - 22, 2, 2);
+          }
+        }
+      }
+    }
+
     // Floating golden "!" diamond above nearest interactable (pickup / barrel / shortcut)
     if (this.nearestInteractable) {
       const ix = Math.round(this.nearestInteractable.x);
@@ -3009,7 +3204,39 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private openPauseMenu(): void {
+    if (this.isPaused) return;
+    this.isPaused = true;
+    gameServices.input.setTouchControlsVisible(false);
+    gameServices.input.setKeyboardEnabled(false);
+
+    this.pauseOverlay.open({
+      engravedName: gameServices.activeSave.player.engravedName,
+      equippedWeaponId: this.equippedWeaponId,
+      embers: this.embers,
+      thermosCharges: this.thermosCharges,
+      thermosMaxCharges: this.thermosMaxCharges,
+      sectorName: this.currentSector?.name ?? 'ESTACIÓN 04 · SECTOR SUR',
+      onSelectWeapon: (wid) => {
+        this.equippedWeaponId = wid;
+        gameServices.activeSave.player.equippedWeaponId = wid;
+        gameServices.saveManager.save(gameServices.activeSave);
+      },
+      onResume: () => {
+        this.isPaused = false;
+        gameServices.input.setKeyboardEnabled(true);
+        gameServices.input.setTouchControlsVisible(true);
+      },
+      onReturnTitle: () => {
+        this.isPaused = false;
+        this.scene.start(SCENE_KEYS.NAME_ENGRAVING);
+      }
+    });
+  }
+
   private cleanup(): void {
+    this.pauseOverlay.close();
+    this.isPaused = false;
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleScaleResize, this);
     if (this.quickWeaponHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.quickWeaponHandler);

@@ -309,6 +309,16 @@
       "hitsRequired": 2
     },
     {
+      "id": "secret_s03_upper_catwalk",
+      "x": 76,
+      "y": 36,
+      "w": 8,
+      "h": 4,
+      "revealRadiusPx": 112,
+      "itemIds": ["consumable_dry_cinder"],
+      "type": "lamp_reveal_platforms"
+    },
+    {
       "id": "secret_s05_north_niche",
       "x": 163,
       "y": 18,
@@ -361,6 +371,13 @@
       "y": 45,
       "sectorId": "S02_anden_colapsado",
       "itemIds": ["lore_punched_ticket", "relic_terracotta_charm"]
+    },
+    {
+      "id": "pickup_s03_upper_catwalk_lore",
+      "x": 79,
+      "y": 38,
+      "sectorId": "S03_canal_hondo",
+      "itemIds": ["consumable_dry_cinder"]
     },
     {
       "id": "pickup_s03_thick_oil",

@@ -4,6 +4,7 @@ import { computeLogicalViewportSize } from './config/performanceBudget';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { NameEngravingScene } from './scenes/NameEngravingScene';
+import { SurfaceEndingScene } from './scenes/SurfaceEndingScene';
 
 function bootApplication(): Phaser.Game {
   const container = document.getElementById('game-container');
@@ -11,7 +12,7 @@ function bootApplication(): Phaser.Game {
 
   const config = createPhaserGameConfig({
     parent: container ?? 'game-container',
-    scenes: [BootScene, NameEngravingScene, GameScene],
+    scenes: [BootScene, NameEngravingScene, GameScene, SurfaceEndingScene],
     containerWidth: rect?.width || window.innerWidth,
     containerHeight: rect?.height || window.innerHeight
   });
