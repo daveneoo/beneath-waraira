@@ -19,3 +19,8 @@
 ## Fase 5 · La luz tiene un precio + Fase 6 · Cinemática final (35 s)
 - **Puzzle ambiental con lámpara (`src/scenes/GameScene.ts`):** 3 interruptores en Sala de Control S05 (`I`, `II`, `III`) cuya secuencia (`II → I → III`) solo se revela con la lámpara encendida; al resolverlo restaura energía y desbloquea el atajo permanente.
 - **Cinemática de 35 s (`src/scenes/SurfaceEndingScene.ts`, `BootScene.ts`, `main.ts`):** 10 planos pixel-art independientes (`480×270`, nearest-neighbor, 16:9) fieles a «Lantern Above Ashen Caracas» (cielo naranja, nubes, Waraira + Hotel Humboldt, Torres Parque Central, humo, escaleras rotas, protagonista con bufanda roja y lámpara, ceniza/brasas), guion cronometrado exacto (0–35 s), botón `SALTAR`, acceso tras vencer al jefe en S07 y atajo directo `/?ending=1`.
+
+## Fase 7 · Pulido y aceptación
+- **Atmósfera (`src/scenes/GameScene.ts`):** Fluorescentes apagados/tenues en bóvedas subterráneas manteniendo alta legibilidad móvil.
+- **Depuración apagada por defecto (`src/ui/DebugOverlay.ts`):** Panel `?debug=1` con salto directo a salas `S01–S07` y `FIN`, telemetría FPS/ms/estado/velocidad/lámpara/jefe y *wireframe* de hitboxes.
+- **Cierre y publicación:** Compilación limpia (`base: './'`), 24/24 tests en verde, merge en `main` y despliegue final en GitHub Pages (`https://daveneoo.github.io/beneath-waraira/`).

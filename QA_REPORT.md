@@ -30,3 +30,11 @@
 - Publicado en `main` y `gh-pages` (`https://daveneoo.github.io/beneath-waraira/`) con aprobación de Dave.
 ### Pendiente (Fase 7 · Pulido y aceptación)
 - Captura comparativa del segundo 15 vs referencia y prueba completa de 15–20 min en los 6 tamaños de pantalla.
+
+## Fase 7 · Pulido y aceptación (Cierre)
+### Verificado
+- `tsc = 0`, `vitest` (`24/24`), `vite build` (`base: './'`) y despliegue live `200 OK` en `https://daveneoo.github.io/beneath-waraira/`.
+- Panel `?debug=1` apagado por defecto con salto por sala/jefe/final, FPS/ms y hitboxes.
+- Rutas verificadas: `/` (juego completo), `/?boss=1` (El Silbón), `/?ending=1` (cinemática 35 s), `/?debug=1` (depuración), `/?survey=1` (encuesta).
+### Pendiente manual
+- Playtest completo de 15–20 min y capturas en los 6 viewports desde dispositivo real.

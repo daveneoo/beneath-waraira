@@ -53,6 +53,7 @@ import {
 import { CombatSystem, type IncomingEnemyAttack } from '../systems/CombatSystem';
 import { LampLightSystem } from '../systems/LampLightSystem';
 import { StaminaSystem } from '../systems/StaminaSystem';
+import { DebugOverlay } from '../ui/DebugOverlay';
 import { PauseOverlay } from '../ui/PauseOverlay';
 import { PlaytestSurveyOverlay } from '../ui/PlaytestSurveyOverlay';
 import { SCENE_KEYS } from './BootScene';
@@ -275,6 +276,8 @@ export class GameScene extends Phaser.Scene {
   private fpsFrames = 0;
   private readonly playtestSurvey = new PlaytestSurveyOverlay();
   private readonly pauseOverlay = new PauseOverlay();
+  private readonly debugOverlay = new DebugOverlay();
+  private debugHitboxes = false;
   private isPaused = false;
 
   // Reusable per-frame arrays & pre-allocated slots (zero hot-loop GC churn)
@@ -434,6 +437,23 @@ export class GameScene extends Phaser.Scene {
     this.initOptionalFpsCounter();
     this.bindQuickWeaponSwitch();
     this.registerDebugApi();
+    if (DebugOverlay.isEnabledFromUrl()) {
+      this.debugOverlay.mount({
+        teleportSector: (sectorId) => {
+          window.__CENIZA_DEBUG__?.teleportToSector(sectorId);
+        },
+        goEnding: () => {
+          this.scene.start(SCENE_KEYS.SURFACE_ENDING);
+        },
+        toggleHitboxes: () => {
+          this.debugHitboxes = !this.debugHitboxes;
+          return this.debugHitboxes;
+        },
+        respawnBarrel: () => {
+          window.__CENIZA_DEBUG__?.restAtFirstBarrel();
+        }
+      });
+    }
 
     if (
       typeof window !== 'undefined' &&
@@ -1967,12 +1987,26 @@ export class GameScene extends Phaser.Scene {
     }
     this.hud.update(hud, dtSec);
 
-    if (this.fpsText) {
+    if (this.fpsText || DebugOverlay.isEnabledFromUrl()) {
       this.fpsFrames += 1;
       this.fpsSampleMs += dtSec * 1000;
       if (this.fpsSampleMs >= 250) {
         const fps = Math.round((this.fpsFrames * 1000) / this.fpsSampleMs);
-        this.fpsText.setText(`${fps} FPS`);
+        this.fpsText?.setText(`${fps} FPS`);
+        this.debugOverlay.update({
+          fps,
+          frameMs: this.fpsSampleMs / Math.max(1, this.fpsFrames),
+          sectorId: this.currentSector?.id ?? '',
+          state: this.playerFSM.getState(),
+          x: this.playerX,
+          y: this.playerY,
+          vx: this.playerVx,
+          vy: this.playerVy,
+          hp: this.playerHp,
+          stamina: this.stamina.getDisplayCurrent(),
+          lampOn: this.lamp.isOn(),
+          bossPhase: this.bossActor?.phase ?? 0
+        });
         this.fpsFrames = 0;
         this.fpsSampleMs = 0;
       }
@@ -2076,10 +2110,13 @@ export class GameScene extends Phaser.Scene {
       const rh = sector.bounds.h * ts;
       backdrop.fillStyle(PALETTE_INT.TUNNEL_SHADOW, 0.72);
       backdrop.fillRect(rx, ry, rw, rh);
-      // Brutalist ribbed concrete pilasters every 6 tiles
+      // Brutalist ribbed concrete pilasters every 6 tiles + subtle dead/flickering ceiling fluorescent bars
       backdrop.fillStyle(PALETTE_INT.WET_CONCRETE_DARK, 0.55);
       for (let px = rx + ts * 2; px < rx + rw - ts; px += ts * 6) {
         backdrop.fillRect(px, ry, 10, rh);
+        backdrop.fillStyle(0x526470, 0.35);
+        backdrop.fillRect(px + 18, ry + 8, 22, 2);
+        backdrop.fillStyle(PALETTE_INT.WET_CONCRETE_DARK, 0.55);
       }
     }
 
@@ -3189,6 +3226,28 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    // Fase 7: optional ?debug=1 hitbox wireframe overlay
+    if (this.debugHitboxes) {
+      const ph = this.playerFSM.getState() === 'Crouch' ? PHYSICS.PLAYER_CROUCH_HURTBOX_H : PHYSICS.PLAYER_HURTBOX_H;
+      g.lineStyle(1, 0x44ff88, 0.9);
+      g.strokeRect(
+        Math.round(this.playerX - PHYSICS.PLAYER_HURTBOX_W * 0.5),
+        Math.round(this.playerY - ph),
+        PHYSICS.PLAYER_HURTBOX_W,
+        ph
+      );
+      g.lineStyle(1, 0xff4455, 0.9);
+      for (const h of this.hollowedActors) {
+        if (!h.alive) continue;
+        const hb = h.getHurtbox();
+        g.strokeRect(Math.round(hb.x), Math.round(hb.y), hb.w, hb.h);
+      }
+      if (this.bossActor?.alive) {
+        const bhb = this.bossActor.getHurtbox();
+        g.strokeRect(Math.round(bhb.x), Math.round(bhb.y), bhb.w, bhb.h);
+      }
+    }
+
     // Floating golden "!" diamond above nearest interactable (pickup / barrel / shortcut)
     if (this.nearestInteractable) {
       const ix = Math.round(this.nearestInteractable.x);
@@ -3236,6 +3295,7 @@ export class GameScene extends Phaser.Scene {
 
   private cleanup(): void {
     this.pauseOverlay.close();
+    this.debugOverlay.destroy();
     this.isPaused = false;
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleScaleResize, this);
     if (this.quickWeaponHandler && typeof window !== 'undefined') {
