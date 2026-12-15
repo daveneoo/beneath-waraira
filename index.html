@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080A0D" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="BENEATH WARAIRA" />
+    <title>BENEATH WARAIRA</title>
+    <script type="module" crossorigin src="./assets/index-D77lETdI.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/phaser-0YPJO2g1.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-vYMdRFee.css">
+  </head>
+  <body>
+    <div id="game-shell">
+      <div id="game-container" aria-label="BENEATH WARAIRA"></div>
+    </div>
+    <div id="portrait-guard" role="dialog" aria-modal="true" aria-label="Orientación horizontal recomendada">
+      <div class="portrait-card">
+        <div class="portrait-icon" aria-hidden="true">▭</div>
+        <h2 class="portrait-title">BENEATH WARAIRA</h2>
+        <p class="portrait-msg">Gira tu teléfono a horizontal para descender al valle</p>
+        <button
+          type="button"
+          class="portrait-skip"
+          onclick="document.getElementById('portrait-guard')?.classList.add('dismissed')"
+        >
+          Continuar así
+        </button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        document.addEventListener(
+          'gesturestart',
+          function (e) {
+            e.preventDefault();
+          },
+          { passive: false }
+        );
+        document.addEventListener(
+          'dblclick',
+          function (e) {
+            e.preventDefault();
+          },
+          { passive: false }
+        );
+      })();
+    </script>
+  </body>
+</html>
