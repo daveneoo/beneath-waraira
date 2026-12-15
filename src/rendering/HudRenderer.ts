@@ -22,6 +22,8 @@ export class HudRenderer {
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly weaponLabelText: Phaser.GameObjects.Text;
   private readonly embersText: Phaser.GameObjects.Text;
+  private readonly savePulseText: Phaser.GameObjects.Text;
+  private savePulseRemainingMs = 0;
 
   // Context prompt
   private readonly promptBg: Phaser.GameObjects.Graphics;
@@ -132,6 +134,21 @@ export class HudRenderer {
       .setDepth(RENDER_DEPTHS.HUD_BASE)
       .setResolution(2);
 
+    // Subtle silent auto-save ember indicator (top-left below BRASAS)
+    this.savePulseText = scene.add
+      .text(originX, 37, '● GUARDADO', {
+        fontFamily: 'Georgia, "Times New Roman", serif',
+        fontSize: '6px',
+        color: PALETTE.LAMP_AMBER,
+        stroke: PALETTE.ABYSS_VOID,
+        strokeThickness: 2
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0, 0)
+      .setDepth(RENDER_DEPTHS.HUD_BASE)
+      .setAlpha(0)
+      .setResolution(2);
+
     // 2. Context Interaction Prompt (centered above water/touch zone)
     this.promptBg = scene.add
       .graphics()
@@ -214,6 +231,11 @@ export class HudRenderer {
       this.promptText.setText('');
       this.bossContainer.setVisible(false);
     }
+  }
+
+  public showSavePulse(durationMs = 1500): void {
+    this.savePulseRemainingMs = durationMs;
+    this.savePulseText.setAlpha(0.95);
   }
 
   public getQueuedBannerCount(): number {
@@ -502,6 +524,13 @@ export class HudRenderer {
       this.bossContainer.setVisible(false);
     }
 
+    // Silent auto-save pulse fade
+    if (this.savePulseRemainingMs > 0) {
+      this.savePulseRemainingMs = Math.max(0, this.savePulseRemainingMs - dtSec * 1000);
+      const ratio = this.savePulseRemainingMs / 1500;
+      this.savePulseText.setAlpha(Math.min(0.95, ratio * 1.4));
+    }
+
     // 4. Solemn Center Banner Animation
     if (this.activeBanner) {
       this.activeBanner.elapsedMs += dtSec * 1000;
@@ -540,6 +569,7 @@ export class HudRenderer {
     this.rootContainer.setPosition(originX, 10);
     this.weaponLabelText.setPosition(originX, 42);
     this.embersText.setPosition(originX, 27);
+    this.savePulseText.setPosition(originX, 37);
     this.promptText.setPosition(Math.round(width / 2), height - 66);
     this.bossContainer.setPosition(Math.round(width / 2), height - 44);
     this.bannerTitle.setWordWrapWidth(Math.max(180, width - 64));
@@ -560,6 +590,7 @@ export class HudRenderer {
     this.rootContainer.destroy();
     this.weaponLabelText.destroy();
     this.embersText.destroy();
+    this.savePulseText.destroy();
     this.promptBg.destroy();
     this.promptText.destroy();
     this.bossContainer.destroy();

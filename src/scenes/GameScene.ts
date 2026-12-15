@@ -389,6 +389,7 @@ export class GameScene extends Phaser.Scene {
     this.thermosMaxCharges = save.player.thermosMaxCharges;
     this.equippedWeaponId = save.player.equippedWeaponId;
     this.embers = save.player.embers;
+    this.combat.setDamageMultiplier(1 + (save.player.damageUpgrades ?? 0) * 0.1);
 
     // 1. Rendering subsystems
     this.parallax = new ParallaxSystem(this, Math.max(vw, 600), vh);
@@ -1457,9 +1458,11 @@ export class GameScene extends Phaser.Scene {
           gameServices.lore.uiStrings.barrelRest.title,
           formatDiegeticText(line, engraved),
           'ember',
-          2400
+          1800
         );
+        this.openPauseMenu(true);
       }
+      this.hud.showSavePulse();
       return;
     }
 
@@ -1569,6 +1572,7 @@ export class GameScene extends Phaser.Scene {
       gameServices.activeSave.worldState.collectedWorldItems.push(pickup.def.id);
     }
     gameServices.saveManager.save(gameServices.activeSave);
+    this.hud.showSavePulse();
     gameEvents.emit('world:itemPickedUp', {
       pickupId: pickup.def.id,
       itemIds: pickup.def.itemIds
@@ -1973,7 +1977,9 @@ export class GameScene extends Phaser.Scene {
     hud.currentSectorName = this.currentSector?.name ?? '';
     hud.currentSectorSubtitle = this.currentSector?.subtitle ?? '';
     hud.contextPrompt = this.isDying ? null : (this.nearestInteractable?.prompt ?? null);
-    gameServices.input.getTouchOverlay().setInteractHighlight(!this.isDying && this.nearestInteractable !== null);
+    const touchOverlay = gameServices.input.getTouchOverlay();
+    touchOverlay.setInteractHighlight(!this.isDying && this.nearestInteractable !== null);
+    touchOverlay.setLampHudState(this.lamp.isOn(), this.thermosCharges);
     this.drawWorldEnemyBarsAndMarkers();
     if (this.bossActor && this.bossActor.isEngaged()) {
       this.bossBarReusable.bossId = this.bossActor.id;
@@ -3263,23 +3269,72 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private openPauseMenu(): void {
+  private collectOwnedItemIds(): Set<string> {
+    const owned = new Set<string>(['item_engraved_tag', 'item_oil_lamp', this.equippedWeaponId]);
+    const save = gameServices.activeSave;
+    for (const w of save.inventory.weapons) owned.add(w.itemId);
+    for (const pickupId of save.worldState.collectedWorldItems) {
+      const p = this.level.pickups.find((x) => x.id === pickupId);
+      if (p) {
+        for (const id of p.itemIds) owned.add(id);
+      }
+    }
+    return owned;
+  }
+
+  private openPauseMenu(atBarrel = false): void {
     if (this.isPaused) return;
     this.isPaused = true;
     gameServices.input.setTouchControlsVisible(false);
     gameServices.input.setKeyboardEnabled(false);
 
+    const save = gameServices.activeSave;
+    const nearLitBarrel =
+      atBarrel ||
+      this.barrels.some(
+        (b) => b.lit && Math.abs(this.playerX - b.x) <= 44 && Math.abs(this.playerY - b.y) <= 32
+      );
+
     this.pauseOverlay.open({
-      engravedName: gameServices.activeSave.player.engravedName,
+      engravedName: save.player.engravedName,
       equippedWeaponId: this.equippedWeaponId,
       embers: this.embers,
+      maxHp: this.playerMaxHp,
+      hpUpgrades: save.player.hpUpgrades ?? 0,
+      damageUpgrades: save.player.damageUpgrades ?? 0,
+      atBarrel: nearLitBarrel,
+      collectedItemIds: this.collectOwnedItemIds(),
       thermosCharges: this.thermosCharges,
       thermosMaxCharges: this.thermosMaxCharges,
       sectorName: this.currentSector?.name ?? 'ESTACIÓN 04 · SECTOR SUR',
       onSelectWeapon: (wid) => {
         this.equippedWeaponId = wid;
-        gameServices.activeSave.player.equippedWeaponId = wid;
-        gameServices.saveManager.save(gameServices.activeSave);
+        save.player.equippedWeaponId = wid;
+        gameServices.saveManager.save(save);
+        this.hud.showSavePulse();
+      },
+      onUpgradeHp: (cost) => {
+        if (this.embers < cost) return;
+        this.embers -= cost;
+        this.playerMaxHp += 15;
+        this.playerHp = this.playerMaxHp;
+        save.player.embers = this.embers;
+        save.player.maxHp = this.playerMaxHp;
+        save.player.hp = this.playerHp;
+        save.player.hpUpgrades = (save.player.hpUpgrades ?? 0) + 1;
+        gameServices.saveManager.save(save);
+        gameServices.audio.playSfx('barrel_ignite');
+        this.hud.showSavePulse();
+      },
+      onUpgradeDamage: (cost) => {
+        if (this.embers < cost) return;
+        this.embers -= cost;
+        save.player.embers = this.embers;
+        save.player.damageUpgrades = (save.player.damageUpgrades ?? 0) + 1;
+        this.combat.setDamageMultiplier(1 + save.player.damageUpgrades * 0.1);
+        gameServices.saveManager.save(save);
+        gameServices.audio.playSfx('parry_success');
+        this.hud.showSavePulse();
       },
       onResume: () => {
         this.isPaused = false;

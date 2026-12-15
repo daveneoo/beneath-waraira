@@ -399,6 +399,8 @@ export interface PlayerSaveState {
   embers: number;
   equippedWeaponId: WeaponId;
   equippedRelicIds: string[];
+  hpUpgrades?: number;
+  damageUpgrades?: number;
 }
 
 export interface SaveData {

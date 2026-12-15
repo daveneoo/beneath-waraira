@@ -6,10 +6,17 @@ export interface PauseOverlayContext {
   engravedName: string;
   equippedWeaponId: WeaponId;
   embers: number;
+  maxHp: number;
+  hpUpgrades: number;
+  damageUpgrades: number;
+  atBarrel?: boolean;
+  collectedItemIds: Set<string>;
   thermosCharges: number;
   thermosMaxCharges: number;
   sectorName: string;
   onSelectWeapon: (weaponId: WeaponId) => void;
+  onUpgradeHp: (cost: number) => void;
+  onUpgradeDamage: (cost: number) => void;
   onResume: () => void;
   onReturnTitle: () => void;
 }
@@ -62,7 +69,8 @@ export class PauseOverlay {
     const header = document.createElement('div');
     header.style.cssText = `display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid ${PALETTE.UI_FRAME};padding-bottom:8px;gap:8px;`;
     const nameEl = document.createElement('div');
-    nameEl.textContent = ctx.engravedName || 'SIN NOMBRE';
+    const headerTitle = ctx.atBarrel ? `BARRIL · ${ctx.engravedName || 'SIN NOMBRE'}` : (ctx.engravedName || 'SIN NOMBRE');
+    nameEl.textContent = headerTitle;
     nameEl.style.cssText = `font-size:15px;font-weight:700;letter-spacing:2px;color:${PALETTE.FIRE_GOLD};word-break:break-word;`;
     const sectorEl = document.createElement('div');
     sectorEl.textContent = ctx.sectorName || 'ESTACIÓN 04 · SECTOR SUR';
@@ -103,6 +111,77 @@ export class PauseOverlay {
       weaponList.appendChild(btn);
     }
 
+    // Upgrade section (spend BRASAS at Barril de Brasa)
+    const hpCost = 30 + ctx.hpUpgrades * 15;
+    const dmgCost = 40 + ctx.damageUpgrades * 15;
+    const upgTitle = document.createElement('div');
+    upgTitle.textContent = ctx.atBarrel ? 'AVIVAR BRASA (SUBIR NIVEL)' : 'MEJORAS (DESCANSA EN UN BARRIL)';
+    upgTitle.style.cssText = `font-size:10px;letter-spacing:1.4px;color:${ctx.atBarrel ? PALETTE.FIRE_GOLD : PALETTE.ASH_MOTE};`;
+
+    const upgGrid = document.createElement('div');
+    upgGrid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;';
+
+    const makeUpgBtn = (label: string, sub: string, cost: number, onClick: () => void): HTMLButtonElement => {
+      const canBuy = Boolean(ctx.atBarrel && ctx.embers >= cost);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.disabled = !canBuy;
+      b.style.cssText = [
+        'padding:7px 6px',
+        `border:1px solid ${canBuy ? PALETTE.LAMP_AMBER : PALETTE.UI_FRAME}`,
+        `background:${canBuy ? 'rgba(122,50,20,0.34)' : 'rgba(14,18,22,0.75)'}`,
+        `color:${canBuy ? PALETTE.SPARK_CORE : PALETTE.ASH_MOTE}`,
+        'font-family:Georgia,"Times New Roman",serif',
+        `cursor:${canBuy ? 'pointer' : 'default'}`,
+        'font-size:10px',
+        'line-height:1.35',
+        `opacity:${canBuy ? '1' : '0.62'}`
+      ].join(';');
+      b.innerHTML = `<strong>${label}</strong><br><span style="font-size:9px;color:${canBuy ? PALETTE.FIRE_GOLD : PALETTE.ASH_MOTE};">${sub} · ${cost} BRASAS</span>`;
+      if (canBuy) {
+        b.addEventListener('click', onClick);
+      }
+      return b;
+    };
+
+    const btnHp = makeUpgBtn('+15 VIDA MÁX.', `NV.${ctx.hpUpgrades} (${ctx.maxHp})`, hpCost, () => {
+      ctx.onUpgradeHp(hpCost);
+      this.open({
+        ...ctx,
+        embers: ctx.embers - hpCost,
+        maxHp: ctx.maxHp + 15,
+        hpUpgrades: ctx.hpUpgrades + 1
+      });
+    });
+    const btnDmg = makeUpgBtn('+10% DAÑO', `NV.${ctx.damageUpgrades} (+${ctx.damageUpgrades * 10}%)`, dmgCost, () => {
+      ctx.onUpgradeDamage(dmgCost);
+      this.open({
+        ...ctx,
+        embers: ctx.embers - dmgCost,
+        damageUpgrades: ctx.damageUpgrades + 1
+      });
+    });
+    upgGrid.append(btnHp, btnDmg);
+
+    // Compact Lore / Collection list (all 15 items from src/data/items.json)
+    const allItems = Array.from(gameServices.items.values());
+    const foundCount = allItems.filter((it) => ctx.collectedItemIds.has(it.id)).length;
+    const loreTitle = document.createElement('div');
+    loreTitle.textContent = `COLECCIÓN Y MEMORIA (${foundCount}/${allItems.length})`;
+    loreTitle.style.cssText = `font-size:10px;letter-spacing:1.4px;color:${PALETTE.ASH_MOTE};margin-top:2px;`;
+
+    const loreList = document.createElement('div');
+    loreList.style.cssText = `max-height:132px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding-right:4px;border:1px solid ${PALETTE.UI_FRAME};background:rgba(8,10,13,0.55);padding:6px;`;
+    for (const item of allItems) {
+      const owned = ctx.collectedItemIds.has(item.id);
+      const row = document.createElement('div');
+      row.style.cssText = `border-bottom:1px solid rgba(58,67,75,0.45);padding-bottom:4px;font-size:10px;line-height:1.35;color:${owned ? PALETTE.PALE_PLASTER : PALETTE.ASH_MOTE};opacity:${owned ? '1' : '0.45'};`;
+      row.innerHTML = owned
+        ? `<div style="color:${PALETTE.FIRE_GOLD};font-weight:700;">${item.name.replace('[NOMBRE]', ctx.engravedName || 'SIN NOMBRE')}</div><div>${item.description.replace('[NOMBRE]', ctx.engravedName || 'SIN NOMBRE')}</div>`
+        : `<div style="font-style:italic;">— No descubierto —</div>`;
+      loreList.appendChild(row);
+    }
+
     const actions = document.createElement('div');
     actions.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
     const resumeBtn = document.createElement('button');
@@ -124,7 +203,7 @@ export class PauseOverlay {
     });
 
     actions.append(resumeBtn, menuBtn);
-    card.append(header, thermosBox, weaponsTitle, weaponList, actions);
+    card.append(header, thermosBox, upgTitle, upgGrid, weaponsTitle, weaponList, loreTitle, loreList, actions);
     root.appendChild(card);
     document.body.appendChild(root);
     this.root = root;

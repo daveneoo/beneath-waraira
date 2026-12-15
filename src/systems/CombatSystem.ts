@@ -74,6 +74,11 @@ export class CombatSystem {
   private readonly events?: EventBus<GameEventMap>;
   private readonly playerSwingHitTargets = new Map<number, Set<string>>();
   private readonly enemySwingHitPlayer = new Set<string>();
+  private damageMultiplier = 1;
+
+  public setDamageMultiplier(mult: number): void {
+    this.damageMultiplier = Math.max(0.5, Math.min(3, mult));
+  }
 
   constructor(hitstop: HitstopManager, events?: EventBus<GameEventMap>) {
     this.hitstop = hitstop;
@@ -160,6 +165,9 @@ export class CombatSystem {
     // Fase 3: Cabilla Forjada precision bonus after Parry (+20% riposte/post-parry damage)
     if (isRiposte && params.weaponId === 'weapon_forged_rebar') {
       damage = Math.round(damage * 1.2);
+    }
+    if (this.damageMultiplier !== 1) {
+      damage = Math.round(damage * this.damageMultiplier);
     }
 
     const poiseDamage =

@@ -183,6 +183,23 @@ export class TouchOverlayController {
     }
   }
 
+  private lastLampOnVisual: boolean | null = null;
+  private lastThermosVisual = -1;
+
+  public setLampHudState(lampOn: boolean, thermosCharges: number): void {
+    if (this.lastLampOnVisual === lampOn && this.lastThermosVisual === thermosCharges) return;
+    this.lastLampOnVisual = lampOn;
+    this.lastThermosVisual = thermosCharges;
+    const btn = this.buttonEls.get('lamp');
+    if (!btn) return;
+    btn.classList.toggle('ct-lamp-on', lampOn);
+    btn.classList.toggle('ct-lamp-off', !lampOn);
+    const badge = btn.querySelector('.ct-badge');
+    if (badge) {
+      badge.textContent = `LT · ${thermosCharges}`;
+    }
+  }
+
   public poll(dtMs: number): RawInputState {
     const state = createEmptyRawInputState();
     if (!this.visible) {
@@ -648,12 +665,22 @@ export class TouchOverlayController {
       /* Shoulder pill button (LT / L2) above the diamond for Lamp / Termo */
       .ct-btn-lamp {
         position: relative;
-        width: clamp(78px, 20vmin, 108px);
+        width: clamp(86px, 22vmin, 118px);
         height: clamp(30px, 7.6vmin, 38px);
         border-radius: 999px;
         gap: 6px;
         border-color: rgba(209, 138, 62, 0.78);
         color: #FFE4B5;
+      }
+      .ct-btn-lamp.ct-lamp-on {
+        border-color: #FFB347;
+        color: #FFF2C2;
+        box-shadow: inset 0 0 10px rgba(232, 146, 58, 0.28), 0 0 10px rgba(232, 146, 58, 0.4);
+      }
+      .ct-btn-lamp.ct-lamp-off {
+        border-color: rgba(110, 120, 128, 0.6);
+        color: #9AA4AA;
+        box-shadow: inset 0 0 0 2px rgba(8, 10, 13, 0.85);
       }
       .ct-btn-lamp .ct-badge {
         position: static;
