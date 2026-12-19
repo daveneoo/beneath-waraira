@@ -1,3 +1,4 @@
+import { traveller, revenant, silbon } from './ActorArt';
 import Phaser from 'phaser';
 import { PALETTE, hexToRgba } from './Palette';
 
@@ -451,7 +452,7 @@ export class PixelTextureFactory {
   static generateAll(scene: Phaser.Scene): void {
     this.generatePlayerSheet(scene);
     this.generatePlayerSheet(scene,true);
-    this.generateHollowedSheet(scene);
+    for(const kind of ['hollowed_sheet','mini_remachador','mini_campanera']) this.generateHollowedSheet(scene,kind);
     this.generateCaimanSheet(scene);
     this.generateBossMachinistSheet(scene);
     this.generateTurecoHoundSheet(scene);
@@ -476,7 +477,7 @@ export class PixelTextureFactory {
   private static generatePlayerSheet(scene: Phaser.Scene,cane=false): void {
     const fw = 48;
     const fh = 48;
-    const totalFrames = 60;
+    const totalFrames = 70;
     const SILVER_BRIGHT = '#EEF2F4';
     const SILVER_WARM = '#D9C9A3';
 
@@ -539,7 +540,11 @@ export class PixelTextureFactory {
       ): void => {
         pc.line(hipX, hipY, kneeX, kneeY, shade, 2);
         pc.line(kneeX, kneeY, footX, footY - 1, shade, 2);
-        pc.rect(footX - 1, footY - 2, 3, 2, PALETTE.TUNNEL_SHADOW);
+        pc.line(kneeX, kneeY,footX,footY-2,'#364353',2);
+        pc.px(kneeX+1,kneeY,'#878c85');
+        pc.rect(footX - 1, footY - 3, 3, 3, '#482d26');
+        pc.rect(footX - 1, footY - 2, 5, 2, '#191925');
+        pc.rect(footX+1,footY-2,2,1,'#98715a');
       };
 
       const drawWindCurl = (x: number, y: number, flipY = false): void => {
@@ -613,7 +618,9 @@ export class PixelTextureFactory {
         const ox = idx * fw;
         const bob = opts.bobY ?? 0;
         const lean = opts.leanX ?? 0;
-        const baseY = 46 + bob;
+        const moving=opts.weaponMode==='run';
+        const resting=idx<=3||(idx>=60&&idx<=63);
+        const baseY = moving||resting ? 46 : 46 + bob;
 
         // Compact dodge roll with scarf & bright ash streak
         if (opts.rollPhase !== undefined) {
@@ -691,8 +698,9 @@ export class PixelTextureFactory {
 
         const crouchOff = opts.crouch ? 7 : 0;
         const cx = ox + 20 + lean;
-        const headY = baseY - 29 + crouchOff;
-        const torsoY = baseY - 22 + crouchOff;
+        const bounce=moving||resting?bob:0;
+        const headY = baseY - 29 + crouchOff + bounce;
+        const torsoY = baseY - 22 + crouchOff + bounce;
         const hipY = baseY - 11 + (opts.crouch ? 3 : 0);
 
         // Climb
@@ -719,23 +727,11 @@ export class PixelTextureFactory {
         const ffX = cx + (opts.frontFootX ?? 5);
         const bkY = hipY + (opts.backKneeY ?? 5);
         const fkY = hipY + (opts.frontKneeY ?? 5);
-        drawLeg(cx - 2, hipY, Math.round((cx - 2 + bfX) / 2) + 1, bkY, bfX, baseY, PALETTE.TUNNEL_SHADOW);
-        drawLeg(cx + 1, hipY, Math.round((cx + 1 + ffX) / 2) + 2, fkY, ffX, baseY, PALETTE.WET_CONCRETE_DARK);
-
-        // 2. Agile Short Dry-Blood Scarf Tail
-        const scarfLift = opts.scarfLift ?? 0;
-        const scarfWave = opts.scarfWave ?? 0;
-        pc.clothTail(
-          cx - 3,
-          torsoY,
-          cx - 11 - Math.abs(lean),
-          torsoY + 3 - scarfLift,
-          1.8,
-          scarfWave,
-          2,
-          PALETTE.BLOOD_DRY,
-          PALETTE.BLOOD_FRESH
-        );
+        const wave=opts.scarfWave??idx*.75;
+        const liftFront=moving?Math.round(Math.max(0,Math.sin(wave))*6):0;
+        const liftBack=moving?Math.round(Math.max(0,-Math.sin(wave))*6):0;
+        drawLeg(cx-2,hipY,Math.round((cx-2+bfX)/2)+1+Math.floor(liftBack/2),bkY-Math.floor(liftBack/2),bfX,baseY-liftBack,PALETTE.TUNNEL_SHADOW);
+        drawLeg(cx+1,hipY,Math.round((cx+1+ffX)/2)+2+Math.floor(liftFront/2),fkY-Math.floor(liftFront/2),ffX,baseY-liftFront,PALETTE.BRUTAL_SLATE);
 
         // 3. Deep Dark Bell-Shaped Tattered Cloak / Poncho (video silhouette!)
         drawDarkCloak(
@@ -748,35 +744,12 @@ export class PixelTextureFactory {
           opts.hurt === true
         );
 
-        // 4. Collar & Sharp Hooded Head with crisp bright eye glint (high contrast!)
-        pc.rect(cx - 3, torsoY - 1, 8, 2, PALETTE.BLOOD_DRY);
-        pc.rect(cx - 1, torsoY - 1, 5, 1, PALETTE.BLOOD_FRESH);
-        pc.ellipse(cx + 1, headY + 2, 4, 3.8, PALETTE.TUNNEL_SHADOW);
-        pc.ellipse(cx + 1, headY + 1, 3, 2.2, PALETTE.WET_CONCRETE_DARK);
-        pc.line(cx - 1, headY - 1, cx + 4, headY - 1, PALETTE.CONCRETE_MID);
-        pc.rect(cx + 2, headY + 1, 3, 4, PALETTE.ABYSS_VOID);
-        pc.px(cx + 4, headY + 2, SILVER_BRIGHT); // razor-sharp eye glint like the video!
-
-        pc.line(cx - 2, headY - 1, cx - 3, headY + 1, '#8093a0');
-        pc.rect(cx + 1, torsoY - 1, 4, 1, '#e05232');
-        pc.px(cx + 4, headY + 3, '#bd7643');
-        // Leather satchel, stitched flap, worn brass clasp and scarf knot.
-        pc.rect(cx-6,torsoY+2,6,9,'#100f17');
-        pc.rect(cx-5,torsoY+3,4,7,'#5a3930');
-        pc.rect(cx-5,torsoY+3,4,2,'#936047');
-        pc.rect(cx-5,torsoY+6,4,1,'#321f21');
-        pc.px(cx-3,torsoY+6,'#f1bf68');
-        pc.line(cx-6,torsoY+3,cx-4,torsoY+1,'#ac8064');
-        pc.line(cx-2,torsoY+1,cx+3,torsoY,'#df4726');
-        pc.rect(cx-4,torsoY-1,3,2,'#a52c21');
-        pc.px(cx-3,torsoY-1,'#ff8245');
-        pc.line(cx-2,headY-1,cx+2,headY-2,'#acb9bb');
-        pc.px(cx+3,headY-1,'#e0bea4');
-        pc.px(ffX,baseY-3,'#9b7662');
+        const armSwing=moving?Math.round(Math.sin(wave)*2):0;
+        traveller(pc,cx,torsoY,headY,idx,wave,opts.scarfLift??0,armSwing);
         // 5. Oil Lantern (warm golden counter-accent)
         if (opts.lampMode !== 'off') {
           const lx = opts.lampMode === 'belt' ? cx - 4 : cx + 6;
-          const ly = opts.lampMode === 'belt' ? hipY - 1 : torsoY + 5;
+          const ly = opts.lampMode === 'belt' ? hipY - 1 : torsoY + 4+armSwing;
           pc.rect(lx, ly - 1, 3, 1, PALETTE.OXIDE_MID);
           pc.rect(lx, ly, 3, 4, PALETTE.LAMP_AMBER);
           pc.px(lx + 1, ly + 1, PALETTE.SPARK_CORE);
@@ -793,7 +766,7 @@ export class PixelTextureFactory {
           return;
         }
         if (wMode === 'idle' || wMode === 'run') {
-          const tipY = wMode === 'run' ? torsoY + 11 : torsoY + 13;
+          const tipY = wMode === 'run' ? torsoY + 11+armSwing : torsoY + 13;
           pc.line(cx + 2, torsoY + 7, cx + 14, tipY, PALETTE.BONE_PALE, 2);
           pc.line(cx + 3, torsoY + 7, cx + 15, tipY, SILVER_BRIGHT, 1);
           pc.px(cx + 3, torsoY + 7, SILVER_WARM);
@@ -1030,19 +1003,17 @@ export class PixelTextureFactory {
         pc.applyOutline(ox, 0, fw, fh, PALETTE.ABYSS_VOID);
       };
 
-      // 0..3 Idle
-      drawSurvivor(0, { bobY: 0, scarfWave: 0.0, cloakFlutter: 0 });
-      drawSurvivor(1, { bobY: 0, scarfWave: 0.9, scarfLift: 1, cloakFlutter: -1 });
-      drawSurvivor(2, { bobY: 1, scarfWave: 1.8, scarfLift: 1, cloakFlutter: -1 });
-      drawSurvivor(3, { bobY: 0, scarfWave: 2.7, cloakFlutter: 0 });
-
-      // 4..9 Run (6-frame fluid agile sprint, 12 FPS)
-      drawSurvivor(4, { bobY: 0, leanX: 3, backFootX: -7, frontFootX: 7, weaponMode: 'run', scarfWave: 0.0, scarfLift: 3, cloakFlutter: -2 });
-      drawSurvivor(5, { bobY: -1, leanX: 3, backFootX: -4, frontFootX: 4, backKneeY: 3, weaponMode: 'run', scarfWave: 1.0, scarfLift: 4, cloakFlutter: -3 });
-      drawSurvivor(6, { bobY: -1, leanX: 3, backFootX: 0, frontFootX: 1, backKneeY: 2, weaponMode: 'run', scarfWave: 2.0, scarfLift: 3, cloakFlutter: -2 });
-      drawSurvivor(7, { bobY: 0, leanX: 3, backFootX: 6, frontFootX: -6, weaponMode: 'run', scarfWave: 3.1, scarfLift: 3, cloakFlutter: -2 });
-      drawSurvivor(8, { bobY: -1, leanX: 3, backFootX: 3, frontFootX: -3, frontKneeY: 3, weaponMode: 'run', scarfWave: 4.1, scarfLift: 4, cloakFlutter: -3 });
-      drawSurvivor(9, { bobY: -1, leanX: 3, backFootX: 0, frontFootX: -1, frontKneeY: 2, weaponMode: 'run', scarfWave: 5.2, scarfLift: 2, cloakFlutter: -1 });
+      // Keep attack frame IDs stable. New motion keys occupy the spare tail.
+      [0,60,1,61,2,62,3,63].forEach((frame,i)=>{
+        const phase=i*Math.PI/4;
+        drawSurvivor(frame,{bobY:Math.round(Math.sin(phase)),scarfWave:phase,cloakFlutter:Math.round(Math.cos(phase))});
+      });
+      [4,64,5,65,6,66,7,67,8,68,9,69].forEach((frame,i)=>{
+        const phase=i*Math.PI/6;
+        const stride=Math.round(7*Math.cos(phase));
+        drawSurvivor(frame,{bobY:Math.round(Math.cos(phase*2)),leanX:3,backFootX:stride-2,frontFootX:-stride-2,
+          weaponMode:'run',scarfWave:phase,scarfLift:5+Math.round(Math.sin(phase*2)),cloakFlutter:-2+Math.round(Math.cos(phase))});
+      });
 
       // 10 Jump, 11 Fall, 12 Crouch, 13..14 Climb
       drawSurvivor(10, { bobY: -2, leanX: 2, backFootX: -5, frontFootX: 5, frontKneeY: 2, scarfLift: -1, cloakFlutter: -1 });
@@ -1122,12 +1093,12 @@ export class PixelTextureFactory {
    * rostro pálido fantasmal con leve brillo vacío, partículas de ceniza flotantes,
    * telegraph altísimo y arco de smear sucio en el ataque.
    */
-  private static generateHollowedSheet(scene: Phaser.Scene): void {
+  private static generateHollowedSheet(scene: Phaser.Scene,kind:string): void {
     const fw = 48;
     const fh = 48;
-    const totalFrames = 12;
+    const totalFrames = 18;
 
-    this.createCanvas(scene, TEXTURE_KEYS.HOLLOWED_SHEET, fw * totalFrames, fh, (pc, tex) => {
+    this.createCanvas(scene, kind, fw * totalFrames, fh, (pc, tex) => {
       const drawHollowed = (
         idx: number,
         mode: 'trance0' | 'trance1' | 'walk' | 'telegraph0' | 'telegraph1' | 'attack0' | 'attack1' | 'stagger' | 'dead',
@@ -1147,10 +1118,10 @@ export class PixelTextureFactory {
           return;
         }
 
-        const hunchX = mode === 'stagger' ? -4 : 4;
-        const torsoY = mode === 'stagger' ? baseY - 24 : baseY - 25;
+        const hunchX = mode === 'stagger' ? -4 : 4+Math.round(stride/3);
+        const torsoY = baseY - 25 + (mode==='stagger'||idx===12||idx===14||idx===16?1:idx===13||idx===15||idx===17?-1:0);
         const headX = cx + hunchX;
-        const headY = mode === 'stagger' ? baseY - 32 : baseY - 30;
+        const headY = torsoY-(mode==='stagger'?8:5);
 
         // Spindly asymmetric legs
         pc.line(cx - 2, baseY - 12, cx - 4 - stride, baseY - 1, PALETTE.WET_CONCRETE_DARK, 2);
@@ -1187,7 +1158,11 @@ export class PixelTextureFactory {
         pc.px(headX + 2, headY + 2, mode.startsWith('telegraph') ? PALETTE.FIRE_GOLD : PALETTE.ABYSS_VOID);
 
         // Elongated asymmetric arms
-        if (mode === 'trance0' || mode === 'trance1') {
+        if(kind.startsWith('mini_')){
+          pc.line(cx-5,torsoY+2,cx-8,torsoY+11+stride,'#594456',3);
+          pc.rect(cx-9,torsoY+11+stride,3,3,'#bfa181');
+          pc.applyOutline(ox,0,fw,fh,PALETTE.ABYSS_VOID);
+        }else if (mode === 'trance0' || mode === 'trance1') {
           const sway = mode === 'trance1' ? 1 : 0;
           pc.line(cx + 2, torsoY + 2, cx + 5 + sway, baseY - 8, PALETTE.ASH_MOTE, 2);
           pc.line(cx - 1, torsoY + 3, cx + 1 + sway, baseY - 7, PALETTE.CONCRETE_MID, 1);
@@ -1235,6 +1210,7 @@ export class PixelTextureFactory {
           pc.px(headX - 3, headY - 3, PALETTE.LAMP_AMBER);
         }
 
+        revenant(pc,cx,torsoY,headX,headY,idx,kind,mode.startsWith('telegraph'),mode.startsWith('attack'));
         // Detached floating shadow/ash particles (Ref 3 atmospheric horror touch!)
         const pShift = idx % 3;
         pc.px(cx - 9, torsoY + 2 - pShift, PALETTE.ABYSS_VOID);
@@ -1254,6 +1230,8 @@ export class PixelTextureFactory {
       drawHollowed(9, 'attack1');
       drawHollowed(10, 'stagger');
       drawHollowed(11, 'dead');
+      drawHollowed(12,'trance0');drawHollowed(13,'trance1');
+      [2,0,-2,0].forEach((stride,i)=>drawHollowed(14+i,'walk',stride));
 
       this.registerGridFrames(tex, fw, fh, totalFrames);
     });
@@ -1291,6 +1269,8 @@ export class PixelTextureFactory {
           pc.rect(ox + sx, cy - halfH, 1, halfH * 2 + 1, PALETTE.WATER_MURK);
           // Upper armored flank
           pc.rect(ox + sx, cy - halfH, 1, Math.max(1, halfH), PALETTE.WATER_SURFACE);
+          if(sx%4===0)pc.rect(ox+sx,cy-1,2,2,'#295056');
+          if(sx%5===1)pc.px(ox+sx,cy+1,'#8db39d');
           // Serrated pale dorsal osteoderm plates (high readability under dark water!)
           if (sx % 3 === 0 && sx >= 9) {
             pc.rect(ox + sx, cy - halfH - 1, 2, 2, PALETTE.WATER_FOAM);
@@ -1376,7 +1356,7 @@ export class PixelTextureFactory {
   private static generateBossMachinistSheet(scene: Phaser.Scene): void {
     const fw = 96;
     const fh = 96;
-    const totalFrames = 12;
+    const totalFrames = 25;
     const INK_VOID = '#0B0B0E';
     const COLD_RIM = '#5A5E66';
     const PANT_ASH = '#8F9399';
@@ -1447,22 +1427,27 @@ export class PixelTextureFactory {
 
         // 1. Decadent Llanero Legs: rolled-up tattered ash-gray trousers (#8F9399), dirty bandaged calves (#C8C2B8), worn alpargatas
         const drawLlaneroLeg = (hx: number, fx: number): void => {
+          const lifted=idx>=14&&idx<=19&&((idx<17)===(hx<cx));
+          const rise=lifted?(idx%3===0?5:3):0;
+          const ground=baseY-rise;
           const legTop = isCount ? baseY - 20 : baseY - 34 + Math.round(stretchY * 0.45);
-          const kx = Math.round((hx + fx) / 2) + (isCount ? 5 : 2);
-          const ky = isCount ? baseY - 10 : baseY - 17 + Math.round(stretchY * 0.25);
+          const kx = Math.round((hx + fx) / 2) + (isCount ? 5 : 2)+rise;
+          const ky = isCount ? baseY - 10 : baseY - 17 + Math.round(stretchY * 0.25)-rise;
           // Rolled-up tattered ash-gray trouser thigh (#8F9399)
           pc.line(hx, legTop, kx, ky, INK_VOID, 5);
           pc.line(hx + 1, legTop + 3, kx, ky, PANT_ASH, 4);
           pc.px(kx - 2, ky, PANT_ASH); // rolled cuff
           // Thin dirty bandaged calf (#C8C2B8)
-          pc.line(kx, ky + 1, fx, baseY - 4, BONE_WHITE, 2);
-          for (let by = ky + 2; by < baseY - 5; by += 3) {
-            pc.px(Math.round(kx + ((fx - kx) * (by - ky)) / Math.max(1, baseY - 4 - ky)), by, COLD_RIM);
+          pc.line(kx, ky + 1, fx, ground - 4, BONE_WHITE, 2);
+          for (let by = ky + 2; by < ground - 5; by += 3) {
+            pc.px(Math.round(kx + ((fx - kx) * (by - ky)) / Math.max(1, ground - 4 - ky)), by, COLD_RIM);
           }
+          pc.line(hx-1,legTop+3,kx-1,ky-1,'#505361');
+          pc.line(kx-2,ky,kx+2,ky,'#ad927a');
           // Worn pointed alpargata shoe
-          pc.rect(fx - 3, baseY - 4, 10, 3, BONE_WHITE);
-          pc.rect(fx - 2, baseY - 2, 8, 1, PANT_ASH);
-          pc.rect(fx - 3, baseY - 1, 10, 1, INK_VOID);
+          pc.rect(fx - 3, ground - 4, 10, 3, BONE_WHITE);
+          pc.rect(fx - 2, ground - 2, 8, 1, PANT_ASH);
+          pc.rect(fx - 3, ground - 1, 10, 1, INK_VOID);
         };
         drawLlaneroLeg(cx - 5, cx - 10 - stride);
         drawLlaneroLeg(cx + 4, cx + 8 + stride);
@@ -1558,6 +1543,7 @@ export class PixelTextureFactory {
         pc.rect(headX + 23 + sway, aTopY - 1, 4, 6, INK_VOID);
         pc.px(headX + 24 + sway, aTopY, BONE_WHITE);
 
+        silbon(pc,cx,torsoY,headX,headY,sackX,sackY,sway,isPhase3);
         // 5. Disproportionately Long Skeletal Opposite Arm clutching a Skull almost to the knee!
         if (isCount) {
           pc.line(cx + 3, torsoY + 12, cx + 16, baseY - 12, INK_VOID, 2);
@@ -1566,8 +1552,11 @@ export class PixelTextureFactory {
           pc.line(cx + 8, baseY - 3, cx + 26, baseY - 2, BONE_WHITE, 2);
           pc.px(cx + 15, baseY - 9, EYE_WHITE);
         } else if (pose === 'attack' || pose === 'phase3_attack') {
-          pc.line(cx + 4, torsoY + 12, cx + 38, torsoY + 22, INK_VOID, 3);
-          drawSkull(cx + 40, torsoY + 22, true);
+          const high=idx===23||idx===24;
+          const wristX=cx+(high?32:40), wristY=torsoY+(high?0:22);
+          pc.line(cx + 4, torsoY + 12, wristX, wristY, INK_VOID, 3);
+          pc.line(cx + 4, torsoY + 11, wristX, wristY-1, '#977052');
+          drawSkull(wristX,wristY,true);
           pc.applyOutline(ox, 0, fw, fh, COLD_RIM);
           pc.crescentArc(
             cx + 8,
@@ -1592,10 +1581,10 @@ export class PixelTextureFactory {
           return;
         } else {
           // Disproportionately long skeletal arm dropping almost to knee height holding a pale skull!
-          const elbowX = cx + 17;
+          const elbowX = cx + 17+sway;
           const elbowY = torsoY + 24;
           const handX = cx + 21 + sway;
-          const handY = Math.min(baseY - 18, torsoY + (isStretched ? 46 : 38));
+          const handY = Math.min(baseY - 18, torsoY + (isStretched ? 46 : 38)+sway);
           pc.line(cx + 3, torsoY + 18, elbowX, elbowY, INK_VOID, 2);
           pc.line(elbowX, elbowY, handX, handY, INK_VOID, 2);
           drawSkull(handX, handY + 4, isStretched);
@@ -1628,6 +1617,13 @@ export class PixelTextureFactory {
       drawSilbon(9, { bob: 0, sway: 0, pose: 'count' });
       drawSilbon(10, { bob: 0, sway: 1, pose: 'phase3' });
       drawSilbon(11, { bob: 1, stride: 6, sway: 2, pose: 'phase3_attack' });
+      drawSilbon(12,{bob:2,sway:2});drawSilbon(13,{bob:-1,sway:-2});
+      [4,0,-4,-4,0,4].forEach((stride,i)=>drawSilbon(14+i,{stride,bob:i%3===1?-2:0,sway:Math.round(stride/2)}));
+      drawSilbon(21,{bob:1,sway:2,pose:'telegraph'});
+      drawSilbon(22,{bob:2,sway:-2,pose:'count'});
+      drawSilbon(23,{bob:-2,sway:2,pose:'attack'});
+      drawSilbon(24,{bob:-1,sway:-2,pose:'phase3_attack'});
+      drawSilbon(20,{bob:-2,sway:-2,pose:'phase3'});
 
       this.registerGridFrames(tex, fw, fh, totalFrames);
     });
@@ -1661,6 +1657,9 @@ export class PixelTextureFactory {
         pc.line(ox + 23, baseY - 14 + bob, ox + 23, baseY - 9 + bob, PALETTE.BONE_PALE);
         pc.line(ox + 26, baseY - 14 + bob, ox + 26, baseY - 9 + bob, PALETTE.ASH_MOTE);
 
+        pc.line(ox+16,baseY-15+bob,ox+30,baseY-17+bob,'#7b7690');
+        pc.line(ox+18,baseY-11+bob,ox+19+stride,baseY-3,'#564359',2);
+        pc.line(ox+28,baseY-10+bob,ox+26-stride,baseY-4,'#77515c',2);
         // Agile running legs
         pc.line(ox + 16, baseY - 9 + bob, ox + 14 - stride, baseY - 1, PALETTE.TUNNEL_SHADOW, 2);
         pc.line(ox + 31, baseY - 9 + bob, ox + 33 + stride, baseY - 1, PALETTE.WET_CONCRETE_DARK, 2);
@@ -1815,7 +1814,7 @@ export class PixelTextureFactory {
   private static generateMaranaSheet(scene: Phaser.Scene): void {
     const fw = 48;
     const fh = 32;
-    const totalFrames = 6;
+    const totalFrames = 10;
     const CRIMSON_BRIGHT = '#FF384C';
     const CRIMSON_MID = '#C42430';
     const DARK_INK = '#08090C';
@@ -1828,8 +1827,8 @@ export class PixelTextureFactory {
         const isTelegraph = f === 2 || f === 3;
         const isLunge = f === 4;
         const isDead = f === 5;
-        const bob = f === 1 ? -1 : isTelegraph ? 2 : isLunge ? -1 : 0;
-        const lungeX = isLunge ? 5 : isTelegraph ? -3 : 0;
+        const bob = f>=6 ? (f%2===0?1:-1) : f === 1 ? -1 : isTelegraph ? 2 : isLunge ? -1 : 0;
+        const lungeX = isLunge ? 3 : isTelegraph ? -3 : 0;
 
         if (isDead) {
           pc.ellipse(cx, 28, 14, 3, DARK_INK);
@@ -1840,7 +1839,7 @@ export class PixelTextureFactory {
         }
 
         // Arachnid legs (4 pairs of shadow-cable legs)
-        const step = f % 2 === 0 ? 0 : 2;
+        const step = [0,2,0,1,0,0,-2,-1,3,1][f]!;
         const legBaseY = 17 + bob;
         pc.line(cx - 8 + lungeX, legBaseY, cx - 16 + lungeX, 21 + bob, DARK_INK, 2);
         pc.line(cx - 16 + lungeX, 21 + bob, cx - 18 + lungeX + step, 30, DARK_INK, 2);
@@ -1858,6 +1857,14 @@ export class PixelTextureFactory {
         pc.circle(cx + 7 + lungeX, 12 + bob, 4, DARK_INK);
         pc.circle(cx + 1 + lungeX, 10 + bob, 4, DARK_INK);
 
+        for(let j=-2;j<=2;j++){
+          const xx=cx+lungeX+j*4,yy=12+bob+Math.abs(j)*2;
+          pc.line(xx-2,yy+1,xx,yy-3,'#666583');
+          pc.line(xx,yy-3,xx+2,yy-1,'#ba5262');
+          pc.rect(xx-1,yy,3,3,'#30273f');
+          pc.px(xx,yy,'#ff854d');
+          pc.line(xx,yy+3,xx+2,yy+6,'#994352');
+        }
         // Glowing crimson cable loops & eyes (intensify during 0.4s telegraph)
         const eyeCol = isTelegraph || isLunge ? CRIMSON_BRIGHT : CRIMSON_MID;
         pc.line(cx - 12 + lungeX, 13 + bob, cx - 9 + lungeX, 10 + bob, eyeCol, 1);
@@ -1886,7 +1893,7 @@ export class PixelTextureFactory {
   private static generateAnimaBrasaSheet(scene: Phaser.Scene): void {
     const fw = 32;
     const fh = 40;
-    const totalFrames = 6;
+    const totalFrames = 10;
     const HORN_DARK = '#0B1021';
     const BODY_PURPLE = '#24112B';
     const BODY_CRIMSON = '#6B1330';
@@ -1900,7 +1907,7 @@ export class PixelTextureFactory {
         const isCharge = f === 2 || f === 3;
         const isCast = f === 4;
         const isDead = f === 5;
-        const bob = f === 1 ? -2 : isCharge ? -1 : 0;
+        const bob = f>=6 ? [-1,-1,0,1][f-6]! : f === 1 ? -2 : isCharge ? -1 : 0;
 
         if (isDead) {
           pc.ellipse(cx, 34, 8, 2, BODY_PURPLE);
@@ -1926,7 +1933,7 @@ export class PixelTextureFactory {
         pc.px(cx + 3, 13 + bob, isCharge ? FIRE_CORE : FIRE_BRIGHT);
 
         // Dripping bright crimson fire along bottom tattered hem
-        const dripShift = f % 2;
+        const dripShift = f>=6 ? [1,0,-1,1][f-6]! : f % 2;
         pc.rect(cx - 9, 25 + bob, 3, 5 + dripShift, FIRE_BRIGHT);
         pc.rect(cx - 5, 27 + bob, 2, 7 - dripShift, FIRE_BRIGHT);
         pc.rect(cx - 1, 28 + bob, 3, 8 + dripShift, FIRE_BRIGHT);
@@ -1935,6 +1942,19 @@ export class PixelTextureFactory {
         pc.px(cx, 35 + bob, FIRE_CORE);
         pc.px(cx - 4, 32 + bob, FIRE_CORE);
 
+        for(let side of [-1,1]){
+          pc.line(cx+side*4,9+bob,cx+side*9,4+bob,'#a55dbb');
+          pc.line(cx+side*9,4+bob,cx+side*9,2+bob,'#ffeead');
+          pc.line(cx+side*3,16+bob,cx+side*10,21+bob,'#bb5595',2);
+          pc.line(cx+side*10,21+bob,cx+side*8,26+bob,'#ffc68e');
+          pc.line(cx+side*3,17+bob,cx,21+bob,'#ffbd83');
+          pc.px(cx+side*2,13+bob,'#fff5ad');
+        }
+        pc.circle(cx,22+bob,3,'#eb4164');pc.circle(cx,22+bob,1,'#ffefb5');
+        for(let i=0;i<4;i++){
+          const a=cx-8+i*5;
+          pc.line(a,26+bob,a+dripShift,29+bob+((i+f)%4),'#ff924a');
+        }
         // Charging / casting crimson orb in front
         if (isCharge) {
           const r = f === 3 ? 4 : 2;
@@ -2527,6 +2547,9 @@ export class PixelTextureFactory {
       frameRate: number,
       repeat: number
     ): void => {
+      if(textureKey===TEXTURE_KEYS.HOLLOWED_SHEET){
+        for(const id of ['mini_remachador','mini_campanera']) createAnim(id+'_'+key,id,frames,frameRate,repeat);
+      }
       if(textureKey===TEXTURE_KEYS.PLAYER_SHEET) createAnim('cane_'+key,'player_cane',frames,frameRate,repeat);
       if (scene.anims.exists(key)) return;
       scene.anims.create({
@@ -2538,8 +2561,8 @@ export class PixelTextureFactory {
     };
 
     // Protagonist (high-fluidity combat animations matched to reference video!)
-    createAnim(ANIM_KEYS.PLAYER_IDLE, TEXTURE_KEYS.PLAYER_SHEET, [0, 1, 2, 3], 6, -1);
-    createAnim(ANIM_KEYS.PLAYER_RUN, TEXTURE_KEYS.PLAYER_SHEET, [4, 5, 6, 7, 8, 9], 12, -1);
+    createAnim(ANIM_KEYS.PLAYER_IDLE, TEXTURE_KEYS.PLAYER_SHEET, [0, 60, 1, 61, 2, 62, 3, 63], 8, -1);
+    createAnim(ANIM_KEYS.PLAYER_RUN, TEXTURE_KEYS.PLAYER_SHEET, [4, 64, 5, 65, 6, 66, 7, 67, 8, 68, 9, 69], 24, -1);
     createAnim(ANIM_KEYS.PLAYER_JUMP, TEXTURE_KEYS.PLAYER_SHEET, [10], 10, 0);
     createAnim(ANIM_KEYS.PLAYER_FALL, TEXTURE_KEYS.PLAYER_SHEET, [11], 10, -1);
     createAnim(ANIM_KEYS.PLAYER_CROUCH, TEXTURE_KEYS.PLAYER_SHEET, [12], 6, -1);
@@ -2559,8 +2582,8 @@ export class PixelTextureFactory {
     createAnim(ANIM_KEYS.PLAYER_DEATH, TEXTURE_KEYS.PLAYER_SHEET, [33, 34, 35, 36, 37, 38], 10, 0);
 
     // Vaciado
-    createAnim(ANIM_KEYS.HOLLOWED_TRANCE, TEXTURE_KEYS.HOLLOWED_SHEET, [0, 1], 4, -1);
-    createAnim(ANIM_KEYS.HOLLOWED_WALK, TEXTURE_KEYS.HOLLOWED_SHEET, [2, 3, 4, 5], 8, -1);
+    createAnim(ANIM_KEYS.HOLLOWED_TRANCE, TEXTURE_KEYS.HOLLOWED_SHEET, [0, 12, 1, 13], 5, -1);
+    createAnim(ANIM_KEYS.HOLLOWED_WALK, TEXTURE_KEYS.HOLLOWED_SHEET, [2, 14, 3, 15, 4, 16, 5, 17], 12, -1);
     createAnim(ANIM_KEYS.HOLLOWED_TELEGRAPH, TEXTURE_KEYS.HOLLOWED_SHEET, [6, 7], 8, 0);
     createAnim(ANIM_KEYS.HOLLOWED_ATTACK, TEXTURE_KEYS.HOLLOWED_SHEET, [8, 9], 14, 0);
     createAnim(ANIM_KEYS.HOLLOWED_STAGGERED, TEXTURE_KEYS.HOLLOWED_SHEET, [10], 8, -1);
@@ -2572,14 +2595,14 @@ export class PixelTextureFactory {
     createAnim(ANIM_KEYS.CAIMAN_LUNGE, TEXTURE_KEYS.CAIMAN_SHEET, [4, 5], 14, 0);
 
     // Mini-Jefe: El Maquinista del Andén Sumergido
-    createAnim(ANIM_KEYS.BOSS_IDLE, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [0, 1], 5, -1);
-    createAnim(ANIM_KEYS.BOSS_WALK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [2, 3], 7, -1);
-    createAnim(ANIM_KEYS.BOSS_TELEGRAPH, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [4], 8, 0);
-    createAnim(ANIM_KEYS.BOSS_ATTACK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [5], 12, 0);
+    createAnim(ANIM_KEYS.BOSS_IDLE, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [0, 1, 12, 1, 0, 13], 6, -1);
+    createAnim(ANIM_KEYS.BOSS_WALK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [2, 14, 15, 16, 3, 17, 18, 19], 12, -1);
+    createAnim(ANIM_KEYS.BOSS_TELEGRAPH, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [21, 4], 8, -1);
+    createAnim(ANIM_KEYS.BOSS_ATTACK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [23, 5], 24, 0);
     createAnim(ANIM_KEYS.BOSS_PHASE2, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [6], 8, 0);
-    createAnim(ANIM_KEYS.BOSS_COUNT_BONES, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [9], 6, -1);
-    createAnim(ANIM_KEYS.BOSS_PHASE3, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [10], 8, -1);
-    createAnim(ANIM_KEYS.BOSS_PHASE3_ATTACK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [11], 14, 0);
+    createAnim(ANIM_KEYS.BOSS_COUNT_BONES, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [9, 22], 4, -1);
+    createAnim(ANIM_KEYS.BOSS_PHASE3, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [10, 20], 5, -1);
+    createAnim(ANIM_KEYS.BOSS_PHASE3_ATTACK, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [24, 11], 28, 0);
     createAnim(ANIM_KEYS.BOSS_STAGGERED, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [7], 8, -1);
     createAnim(ANIM_KEYS.BOSS_DEAD, TEXTURE_KEYS.BOSS_MACHINIST_SHEET, [8], 6, 0);
 
@@ -2587,13 +2610,13 @@ export class PixelTextureFactory {
     createAnim(ANIM_KEYS.TURECO_RUN, TEXTURE_KEYS.TURECO_HOUND_SHEET, [0, 1, 2, 3], 14, -1);
 
     // La Maraña (Melee Arácnido)
-    createAnim(ANIM_KEYS.MARANA_PATROL, TEXTURE_KEYS.MARANA_SHEET, [0, 1], 10, -1);
+    createAnim(ANIM_KEYS.MARANA_PATROL, TEXTURE_KEYS.MARANA_SHEET, [0, 6, 7, 1, 8, 9], 15, -1);
     createAnim(ANIM_KEYS.MARANA_TELEGRAPH, TEXTURE_KEYS.MARANA_SHEET, [2, 3], 10, 0);
     createAnim(ANIM_KEYS.MARANA_LUNGE, TEXTURE_KEYS.MARANA_SHEET, [4], 14, 0);
     createAnim(ANIM_KEYS.MARANA_DEAD, TEXTURE_KEYS.MARANA_SHEET, [5], 6, 0);
 
     // Ánima de Brasa (Rango / Mage)
-    createAnim(ANIM_KEYS.ANIMA_FLOAT, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [0, 1], 6, -1);
+    createAnim(ANIM_KEYS.ANIMA_FLOAT, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [0, 6, 1, 7, 8, 9], 9, -1);
     createAnim(ANIM_KEYS.ANIMA_CHARGE, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [2, 3], 8, 0);
     createAnim(ANIM_KEYS.ANIMA_CAST, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [4], 12, 0);
     createAnim(ANIM_KEYS.ANIMA_DEAD, TEXTURE_KEYS.ANIMA_BRASA_SHEET, [5], 6, 0);

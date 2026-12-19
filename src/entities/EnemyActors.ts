@@ -331,6 +331,7 @@ export class HollowedActor {
         animKey = ANIM_KEYS.HOLLOWED_TRANCE;
     }
 
+    if(this.id==='mini_remachador'||this.id==='mini_campanera') animKey=this.id+'_'+animKey;
     if (animKey !== this.lastAnimKey) {
       this.lastAnimKey = animKey;
       this.sprite.play(animKey, true);
