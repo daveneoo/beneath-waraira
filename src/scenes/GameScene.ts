@@ -3502,6 +3502,14 @@ export class GameScene extends Phaser.Scene {
         gameServices.saveManager.save(save);
         gameServices.audio.playSfx('barrel_ignite');
         this.hud.showSavePulse();
+        if ((save.player.hpUpgrades + (save.player.damageUpgrades ?? 0)) === 4) {
+          this.hud.showBanner(
+            'LA RESINA PESA',
+            'Cuanto más arde la brasa, más corto se vuelve tu nombre.',
+            'memory',
+            2600
+          );
+        }
       },
       onUpgradeDamage: (cost) => {
         if (this.embers < cost) return;
@@ -3512,6 +3520,14 @@ export class GameScene extends Phaser.Scene {
         gameServices.saveManager.save(save);
         gameServices.audio.playSfx('parry_success');
         this.hud.showSavePulse();
+        if (((save.player.hpUpgrades ?? 0) + save.player.damageUpgrades) === 4) {
+          this.hud.showBanner(
+            'LA RESINA PESA',
+            'Cuanto más arde la brasa, más corto se vuelve tu nombre.',
+            'memory',
+            2600
+          );
+        }
       },
       onResume: () => {
         this.isPaused = false;

@@ -618,24 +618,56 @@ export class SurfaceEndingScene extends Phaser.Scene {
 
   private mountEndOverlay(): void {
     if (typeof document === 'undefined' || this.overlayEl) return;
+    const save = gameServices.activeSave;
+    const engraved = save.player.engravedName || 'SIN NOMBRE';
     const root = document.createElement('div');
     root.id = 'bw-ending-menu';
     root.style.cssText = [
       'position:fixed',
       'left:0',
       'right:0',
-      'bottom:max(28px, env(safe-area-inset-bottom, 0px))',
+      'bottom:max(24px, env(safe-area-inset-bottom, 0px))',
       'z-index:58',
       'display:flex',
       'flex-direction:column',
       'align-items:center',
-      'gap:10px',
+      'gap:9px',
+      'padding:0 16px',
+      'text-align:center',
       'font-family:Georgia,"Times New Roman",serif'
     ].join(';');
 
     const endLabel = document.createElement('div');
-    endLabel.textContent = 'Fin del preview';
-    endLabel.style.cssText = `font-size:12px;letter-spacing:2.4px;color:${PALETTE.ASH_MOTE};text-transform:uppercase;`;
+    endLabel.textContent = 'ELIGE TU DESENLACE';
+    endLabel.style.cssText = `font-size:11px;letter-spacing:2.4px;color:${PALETTE.FIRE_GOLD};text-transform:uppercase;`;
+
+    const epilogue = document.createElement('div');
+    epilogue.style.cssText = `max-width:460px;font-size:11px;line-height:1.45;font-style:italic;color:${PALETTE.BONE_PALE};min-height:18px;`;
+
+    const choiceRow = document.createElement('div');
+    choiceRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;';
+
+    const witnessBtn = document.createElement('button');
+    witnessBtn.type = 'button';
+    witnessBtn.textContent = 'FINAL A · EL TESTIGO';
+    witnessBtn.style.cssText = `padding:8px 13px;background:rgba(18,24,30,0.92);border:1px solid ${PALETTE.CONCRETE_EDGE};color:${PALETTE.BONE_PALE};font-family:Georgia,serif;font-size:10px;letter-spacing:1.3px;cursor:pointer;`;
+    witnessBtn.addEventListener('click', () => {
+      gameServices.audio.playSfx('lamp_off');
+      endLabel.textContent = 'FINAL A · EL TESTIGO';
+      epilogue.textContent = `${engraved} cierra su lámpara y se sienta a mirar Caracas dormida, recordando quién fue mientras la lluvia lava la ceniza de sus hombros.`;
+    });
+
+    const mountainBtn = document.createElement('button');
+    mountainBtn.type = 'button';
+    mountainBtn.textContent = 'FINAL B · LA SENDA DE LA MONTAÑA';
+    mountainBtn.style.cssText = `padding:8px 13px;background:rgba(122,50,20,0.52);border:1px solid ${PALETTE.LAMP_AMBER};color:${PALETTE.FIRE_GOLD};font-family:Georgia,serif;font-size:10px;letter-spacing:1.3px;cursor:pointer;`;
+    mountainBtn.addEventListener('click', () => {
+      gameServices.audio.playSfx('barrel_ignite');
+      endLabel.textContent = 'FINAL B · LA SENDA DE LA MONTAÑA';
+      epilogue.textContent = `${engraved} vuelca todas las Brasas en la cumbre. La placa se funde en hierro liso; abajo, en la Estación 04, algo despierta buscando un clavo.`;
+    });
+
+    choiceRow.append(witnessBtn, mountainBtn);
 
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;';
@@ -643,7 +675,7 @@ export class SurfaceEndingScene extends Phaser.Scene {
     const menuBtn = document.createElement('button');
     menuBtn.type = 'button';
     menuBtn.textContent = 'VOLVER AL MENÚ PRINCIPAL';
-    menuBtn.style.cssText = `padding:9px 16px;background:${PALETTE.EMBER_GLOW};border:1px solid ${PALETTE.LAMP_AMBER};color:${PALETTE.SPARK_CORE};font-family:Georgia,serif;font-size:11px;letter-spacing:1.6px;cursor:pointer;`;
+    menuBtn.style.cssText = `padding:8px 14px;background:${PALETTE.EMBER_GLOW};border:1px solid ${PALETTE.LAMP_AMBER};color:${PALETTE.SPARK_CORE};font-family:Georgia,serif;font-size:10px;letter-spacing:1.4px;cursor:pointer;`;
     menuBtn.addEventListener('click', () => {
       this.scene.start(SCENE_KEYS.NAME_ENGRAVING);
     });
@@ -651,9 +683,8 @@ export class SurfaceEndingScene extends Phaser.Scene {
     const surveyBtn = document.createElement('button');
     surveyBtn.type = 'button';
     surveyBtn.textContent = 'ENCUESTA PLAYTEST';
-    surveyBtn.style.cssText = `padding:9px 14px;background:rgba(20,25,31,0.9);border:1px solid ${PALETTE.UI_FRAME};color:${PALETTE.BONE_PALE};font-family:Georgia,serif;font-size:11px;letter-spacing:1.4px;cursor:pointer;`;
+    surveyBtn.style.cssText = `padding:8px 14px;background:rgba(20,25,31,0.9);border:1px solid ${PALETTE.UI_FRAME};color:${PALETTE.BONE_PALE};font-family:Georgia,serif;font-size:10px;letter-spacing:1.3px;cursor:pointer;`;
     surveyBtn.addEventListener('click', () => {
-      const save = gameServices.activeSave;
       const wInfo = gameServices.lore.starterWeapons.find((w) => w.id === save.player.equippedWeaponId);
       this.survey.open(
         {
@@ -669,7 +700,7 @@ export class SurfaceEndingScene extends Phaser.Scene {
     });
 
     row.append(menuBtn, surveyBtn);
-    root.append(endLabel, row);
+    root.append(endLabel, epilogue, choiceRow, row);
     document.body.appendChild(root);
     this.overlayEl = root;
   }

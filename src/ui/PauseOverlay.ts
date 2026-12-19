@@ -187,6 +187,15 @@ export class PauseOverlay {
       loreList.appendChild(row);
     }
 
+    // Resina / Olvido tracker (Dune-inspired tradeoff: burning more Brasas strengthens body but burdens the name)
+    const totalResina = ctx.hpUpgrades + ctx.damageUpgrades;
+    const resinaBox = document.createElement('div');
+    resinaBox.style.cssText = `font-size:10px;line-height:1.4;color:${totalResina >= 4 ? PALETTE.FIRE_GOLD : PALETTE.ASH_MOTE};font-style:italic;border-left:2px solid ${totalResina >= 4 ? PALETTE.LAMP_AMBER : PALETTE.UI_FRAME};padding-left:8px;`;
+    resinaBox.textContent =
+      totalResina >= 4
+        ? `Resina de Calima (${totalResina}): Tu nombre pesa en el hierro. Cuidarse de los héroes.`
+        : `La lámpara descubre al cazador; la sombra guarda al que camina. Solo permanece ${ctx.engravedName || 'SIN NOMBRE'}.`;
+
     const actions = document.createElement('div');
     actions.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
     const resumeBtn = document.createElement('button');
@@ -208,7 +217,7 @@ export class PauseOverlay {
     });
 
     actions.append(resumeBtn, menuBtn);
-    card.append(header, thermosBox, upgTitle, upgGrid, weaponsTitle, weaponList, loreTitle, loreList, actions);
+    card.append(header, resinaBox, thermosBox, upgTitle, upgGrid, weaponsTitle, weaponList, loreTitle, loreList, actions);
     root.appendChild(card);
     document.body.appendChild(root);
     this.root = root;

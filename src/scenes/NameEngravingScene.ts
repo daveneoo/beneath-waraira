@@ -193,9 +193,10 @@ export class NameEngravingScene extends Phaser.Scene {
     linesBox.textContent = lore.introSequence.openingLines.join(' ');
 
     const promptSub = document.createElement('div');
-    promptSub.textContent = lore.introSequence.engravingRitual.subtitle;
+    promptSub.textContent = '«La lámpara descubre al cazador; la sombra guarda al que camina. Solo permanece tu nombre.»';
     promptSub.style.cssText = [
-      'font-size:11px',
+      'font-size:10.5px',
+      'font-style:italic',
       `color:${PALETTE.ASH_MOTE}`,
       'margin-bottom:10px'
     ].join(';');

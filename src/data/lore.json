@@ -181,5 +181,38 @@
         "effect": "Al ofrecerlo en un Barril de Brasa, añade +1 carga máxima al Termo de Brasa."
       }
     ]
+  },
+  "litanyOfTheName": [
+    "La lámpara descubre al cazador; la sombra guarda al que camina.",
+    "Si la ceniza borra mi rostro, mi voz golpeará el hierro.",
+    "Arde la resina, pasa la noche, cae la piedra.",
+    "Solo permanece [NOMBRE]."
+  ],
+  "orders": {
+    "rezanderas": "Guardaron los ritos de contención en la Capilla Ahogada entre amuletos de barro y Caña Bendita; se sellaron dentro rezando para que el humo no alcanzara la garganta del río.",
+    "sin_nombre": "Renunciaron al sol para sobrevivir en los colectores bajo el hormigón, dominando el sigilo sin lámpara y el Silbato de Hueso.",
+    "ingenieros": "Enterraron el río bajo losas y perforaron la vena de la Resina de Calima; hoy vagan como Vaciados atados a sus planos húmedos."
+  },
+  "mapNotes": [
+    { "id": "note_estacion_04", "location": "Estación 04", "text": "Aquí no se perdió el tren. Se perdió la luz. Quien encienda su lámpara antes de cruzar el andén despertará a los que esperan turno desde el Apagón." },
+    { "id": "note_canal", "location": "Canal Fluvial", "text": "El río nunca se fue. Solo aprendió a morder el concreto en silencio." },
+    { "id": "note_torre_12", "location": "Torre Brutalista, Piso 12", "text": "No mires al espejo del pasillo cuando la ceniza baje blanca. Si te sonríe una mujer con los dientes largos, apaga la mecha y deja que el frío te cuente los pasos." },
+    { "id": "note_barrio", "location": "Barrio de Ladrillo Rojo", "text": "Tres rezos por la madre que llora en la quebrada. Dos por el hijo que no halló. Ninguno por el héroe que prometió traer la mañana." },
+    { "id": "note_taller", "location": "Taller de los Ingenieros", "text": "La resina recuerda lo que el concreto intenta olvidar. Cuanto más brilla la brasa en el barril, más corto se vuelve el nombre del que la mira." },
+    { "id": "note_capilla", "location": "Capilla Ahogada", "text": "El barro protege la garganta. La caña desvía el humo. Pero nada limpia las manos de quien entra aquí buscando poder." },
+    { "id": "note_remaches", "location": "Galería de Remaches", "text": "El Remachador aún escucha el turno de las seis. Si oyes el martillo detenerse, no es descanso: es que ya te midió la espalda." },
+    { "id": "note_teleferico", "location": "Teleférico Detenido", "text": "Arriba no hay cielo. Solo un hotel vacío lleno de niebla y un hombre con un saco que cuenta del uno al siete." },
+    { "id": "note_quebrada", "location": "Quebrada del Nivel 2", "text": "El silbido fuerte es distancia. El silbido que apenas oyes ya te encontró." },
+    { "id": "note_mirador", "location": "Mirador de la Cumbre", "text": "Los que nos precedieron quisieron salvar el valle encendiéndolo todo. Dejaron ceniza en cada ventana. No cometas la piedad de los héroes." }
+  ],
+  "endings": {
+    "witness": {
+      "title": "El Testigo",
+      "summary": "[NOMBRE] cierra su lámpara y se sienta a mirar Caracas dormida, recordando quién fue mientras la lluvia lava la ceniza de sus hombros."
+    },
+    "mountainPath": {
+      "title": "La Senda de la Montaña",
+      "summary": "[NOMBRE] vuelca las Brasas en la cumbre; la placa se funde y el ciclo vuelve a comenzar abajo, en la Estación 04."
+    }
   }
 }
