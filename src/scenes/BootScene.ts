@@ -19,6 +19,11 @@ export class BootScene extends Phaser.Scene {
     super({ key: SCENE_KEYS.BOOT });
   }
 
+  public preload(): void {
+    this.load.image('vault-art',new URL('../rendering/bovedas.png',import.meta.url).href);
+    this.load.image('valley-art',new URL('../rendering/valle.png',import.meta.url).href);
+  }
+
   public create(): void {
     this.cameras.main.setBackgroundColor(PALETTE_INT.ABYSS_VOID);
 

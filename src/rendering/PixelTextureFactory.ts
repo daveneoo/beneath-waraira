@@ -492,7 +492,7 @@ export class PixelTextureFactory {
       ): void => {
         const core = hurt ? PALETTE.BLOOD_DRY : PALETTE.TUNNEL_SHADOW;
         const mid = hurt ? PALETTE.BLOOD_FRESH : PALETTE.WET_CONCRETE_DARK;
-        const rim = hurt ? SILVER_BRIGHT : PALETTE.BRUTAL_SLATE;
+        const rim = hurt ? SILVER_BRIGHT : '#667883';
 
         const h = Math.max(4, botY - topY);
         for (let dy = 0; dy <= h; dy++) {
@@ -514,7 +514,14 @@ export class PixelTextureFactory {
           pc.rect(left, y, right - left + 1, 1, core);
           const midStart = left + Math.max(2, Math.floor((right - left) * 0.45));
           pc.rect(midStart, y, Math.max(1, right - midStart), 1, mid);
-          pc.px(right, y, rim);
+          if (!hurt && dy > 1) {
+            // Cool folds and a narrow lantern-side reflection on the hem.
+            pc.px(left, y, '#455768');
+            pc.px(midStart, y, '#374854');
+            if (dy > 5) pc.px(right - 2, y, '#10161e');
+            if (dy === 7) pc.rect(midStart - 1, y, 3, 1, '#997254');
+          }
+          pc.px(right, y, !hurt && dy > 5 ? '#ab7650' : rim);
           if (dy <= 1) {
             pc.rect(left + 1, y, Math.max(1, right - left - 1), 1, rim);
           }
@@ -750,6 +757,22 @@ export class PixelTextureFactory {
         pc.rect(cx + 2, headY + 1, 3, 4, PALETTE.ABYSS_VOID);
         pc.px(cx + 4, headY + 2, SILVER_BRIGHT); // razor-sharp eye glint like the video!
 
+        pc.line(cx - 2, headY - 1, cx - 3, headY + 1, '#8093a0');
+        pc.rect(cx + 1, torsoY - 1, 4, 1, '#e05232');
+        pc.px(cx + 4, headY + 3, '#bd7643');
+        // Leather satchel, stitched flap, worn brass clasp and scarf knot.
+        pc.rect(cx-6,torsoY+2,6,9,'#100f17');
+        pc.rect(cx-5,torsoY+3,4,7,'#5a3930');
+        pc.rect(cx-5,torsoY+3,4,2,'#936047');
+        pc.rect(cx-5,torsoY+6,4,1,'#321f21');
+        pc.px(cx-3,torsoY+6,'#f1bf68');
+        pc.line(cx-6,torsoY+3,cx-4,torsoY+1,'#ac8064');
+        pc.line(cx-2,torsoY+1,cx+3,torsoY,'#df4726');
+        pc.rect(cx-4,torsoY-1,3,2,'#a52c21');
+        pc.px(cx-3,torsoY-1,'#ff8245');
+        pc.line(cx-2,headY-1,cx+2,headY-2,'#acb9bb');
+        pc.px(cx+3,headY-1,'#e0bea4');
+        pc.px(ffX,baseY-3,'#9b7662');
         // 5. Oil Lantern (warm golden counter-accent)
         if (opts.lampMode !== 'off') {
           const lx = opts.lampMode === 'belt' ? cx - 4 : cx + 6;
@@ -1151,6 +1174,11 @@ export class PixelTextureFactory {
           pc.px(right, y, PALETTE.CONCRETE_MID);
         }
 
+        for (let i=0;i<3;i++){
+          pc.line(cx-4,torsoY+3+i*3,cx+2,torsoY+5+i*3,'#775248');
+          pc.px(cx-3,torsoY+3+i*3,'#bd8964');
+        }
+        pc.line(cx-5,torsoY+1,cx-6,torsoY+10,'#738b95');
         // Pale gaunt mask-like skull/head (Ref 1 top row aesthetic!)
         pc.ellipse(headX, headY + 2, 4, 4.2, PALETTE.WET_CONCRETE_DARK);
         pc.ellipse(headX + 1, headY + 2, 3, 3.4, PALETTE.ASH_MOTE);
@@ -1448,6 +1476,15 @@ export class PixelTextureFactory {
         // Torn lower half overflowing with high-contrast pale bone (#C8C2B8) for 6" mobile combat readability
         pc.ellipse(sackX - 1, sackY + 4, 14, 14, BONE_WHITE);
         pc.ellipse(sackX + 2, sackY + 6, 11, 10, PANT_ASH);
+        // Stained linen, woven binding and the torn mouth of the sack.
+        pc.ellipse(sackX-1,sackY+4,13,13,'#675448');
+        pc.ellipse(sackX+2,sackY+6,10,11,'#352e33');
+        for(let j=-9;j<9;j+=3){
+          pc.line(sackX+j,sackY-4,sackX+j-2,sackY+6,'#877565');
+          pc.px(sackX+j,sackY-5,'#d2b992');
+        }
+        pc.line(sackX-11,sackY-5,sackX+9,sackY-2,'#b08e61');
+        pc.line(sackX-10,sackY+7,sackX+8,sackY+12,'#bfa478');
         // High-contrast skulls, ribs & dangling femur
         drawSkull(sackX - 4, sackY + 1, isStretched);
         drawSkull(sackX + 4, sackY + 6, isStretched);
@@ -1462,6 +1499,11 @@ export class PixelTextureFactory {
         pc.ellipse(cx, torsoY + 15, 7, isStretched ? 21 : 16, INK_VOID);
         pc.line(cx + 6, torsoY + 4, cx + 5, torsoY + (isStretched ? 32 : 25), COLD_RIM);
 
+        for(let j=0;j<5;j++){
+          pc.line(cx-3,torsoY+9+j*3,cx+3,torsoY+11+j*3,'#333544');
+          pc.px(cx+3,torsoY+11+j*3,'#8c7662');
+        }
+        pc.line(cx-9,torsoY+2,cx+3,torsoY+18,'#78523b',2);
         // Rear arm gripping the sack strap over his shoulder (exact illustration pose!)
         pc.line(cx - 2, torsoY + 7, cx - 10, torsoY + 21, INK_VOID, 2);
         pc.line(cx - 10, torsoY + 21, cx - 7, torsoY + 7, INK_VOID, 2);
@@ -1495,6 +1537,8 @@ export class PixelTextureFactory {
         pc.rect(headX - 5, headY - 10, 10, 9, INK_VOID);
         pc.rect(headX - 4, headY - 9, 8, 1, COLD_RIM);
 
+        pc.rect(headX-5,headY-4,10,2,'#733327');
+        pc.line(headX-14,headY-2,headX-3,headY-2,'#ac805b');
         const aTopY = Math.max(8, headY - 6);
         // Left branching antler
         pc.line(headX - 3, aTopY, headX - 24, Math.max(2, aTopY - 13), INK_VOID, 2);
@@ -1918,7 +1962,7 @@ export class PixelTextureFactory {
       pc.rect(0, 0, 16, 16, PALETTE.WET_CONCRETE_DARK);
       pc.ditherRect(0, 4, 16, 12, PALETTE.WET_CONCRETE_DARK, PALETTE.BRUTAL_SLATE, 0.35);
       // Worn geometric station platform curb + blue-grey walkable rim for 6" mobile readability
-      pc.rect(0, 0, 16, 1, '#6F8696');
+      pc.rect(0, 0, 16, 1, '#8ba4b0');
       pc.rect(0, 1, 16, 1, PALETTE.CONCRETE_EDGE);
       pc.rect(0, 2, 16, 1, PALETTE.CONCRETE_MID);
       pc.px(7, 0, PALETTE.ABYSS_VOID); // worn slab joint
@@ -2082,6 +2126,12 @@ export class PixelTextureFactory {
       pc.rect(4, 11, 8, 1, PALETTE.OXIDE_MID);
       pc.px(6, 3, PALETTE.PALE_PLASTER);
       pc.px(9, 11, PALETTE.PALE_PLASTER);
+      for(const y of [3,11]){
+        pc.rect(4,y,8,1,'#d4a16c');
+        pc.rect(5,y,3,1,'#f6dc9a');
+        pc.rect(3,y-1,1,3,'#b28252');
+        pc.rect(12,y-1,1,3,'#aa6536');
+      }
     });
   }
 

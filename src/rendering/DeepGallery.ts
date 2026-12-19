@@ -16,61 +16,6 @@ export function buildGallery(scene: Phaser.Scene, level: LevelData): void {
       })
       .setOrigin(0.5, 1)
       .setDepth(D.PROPS_BACK);
-  const hues = [0xcc8050, 0xc29557, 0x4aa3ac, 0xb498c8, 0x9cbc73];
-  for (const [index, sector] of level.sectors.slice(7).entries()) {
-    const g = scene.add.graphics().setDepth(D.PROPS_BACK);
-    const { x, w } = sector.bounds;
-    const hue = hues[index]!;
-    for (const floor of [87, 100, 113]) {
-      const y = floor * t;
-      g.fillStyle(hue, 0.1).fillRect(x * t, y - 173, w * t, 171);
-      g.fillStyle(hue, 0.42)
-        .fillRect(x * t, y - 153, w * t, 3)
-        .fillRect(x * t, y - 146, w * t, 1);
-      for (let px = x * t + 62; px < (x + w) * t - 51; px += 116) {
-        g.fillStyle(0x101921, 0.95).fillRect(px - 49, y - 114, 98, 114);
-        g.fillStyle(hue, 0.46).fillRect(px - 49, y - 114, 98, 4);
-        if (index === 0) {
-          for (const r of [25, 18, 7]) g.lineStyle(3, hue, 0.46).strokeCircle(px, y - 64, r);
-          for (let j = 0; j < 8; j++)
-            g.fillStyle(hue, 0.4).fillRect(
-              px + Math.round(27 * Math.sin(j * 0.785)) - 3,
-              y - 67 + Math.round(27 * Math.cos(j * 0.785)),
-              7,
-              7
-            );
-          g.fillStyle(hue, 0.4).fillRect(px - 34, y - 18, 68, 4);
-        } else if (index === 1) {
-          for (let j = 0; j < 8; j++)
-            g.fillStyle(j % 2 ? hue : 0x994538, 0.65).fillRect(
-              px - 48 + j * 12,
-              y - 97,
-              12,
-              21 + (j % 2) * 4
-            );
-          g.fillStyle(0x664232).fillRect(px - 44, y - 28, 88, 28);
-          for (let j = 0; j < 5; j++)
-            g.fillStyle(hue, 0.55).fillRect(px - 40 + j * 16, y - 34 - (j % 3) * 4, 14, 6 + (j % 3) * 4);
-        } else if (index === 2) {
-          g.lineStyle(6, hue, 0.38).strokeCircle(px, y - 59, 40);
-          for (let j = -3; j <= 3; j++) g.fillStyle(hue, 0.25).fillRect(px + 9 * j, y - 84, 3, 50);
-          g.fillStyle(hue, 0.4).fillRect(px - 54, y - 7, 108, 3);
-        } else {
-          for (let j = 0; j < 6; j++)
-            g.fillStyle(hue, 0.12).fillRect(px - 27 + j * 4, y - 94 - j * 5, 54 - j * 8, 57 + j * 5);
-          g.fillStyle(0x0c1520)
-            .fillRect(px - 2, y - 118, 4, 82)
-            .fillRect(px - 29, y - 85, 58, 4);
-          for (let j = -1; j < 2; j++)
-            g.fillStyle(0xeac185)
-              .fillRect(px + j * 10, y - 15, 2, 10)
-              .fillStyle(0xffba59)
-              .fillRect(px + j * 10, y - 19, 2, 3);
-        }
-        g.fillStyle(hue, 0.6).fillRect(px - 16, y - 139, 32, 2);
-      }
-    }
-  }
   label(115.5, 44, '↓ MERCADO · S / ▼');
   label(105, 84, '← TALLERES     GUAIRE ↓');
   label(126, 97, '↑ G-3    /    OFRENDA ↓');

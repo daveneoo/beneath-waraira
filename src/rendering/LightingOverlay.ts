@@ -181,9 +181,9 @@ export class LightingOverlay {
       }
     }
 
-    // 1. Darkness cutout pass (tunnels dense 0.85, open Caracas sky 0.56 so skyline breathes)
+    // 1. Darkness cutout pass (lift the darkest tones without washing out the lamp cone)
     const openRatio = Math.max(0, Math.min(1, input.openSkyRatio));
-    const darknessAlpha = 0.85 - openRatio * 0.29;
+    const darknessAlpha = 0.32 - openRatio * 0.06;
 
     this.darknessRT.clear();
     this.darknessRT.fill(PALETTE_INT.ABYSS_VOID, darknessAlpha);

@@ -1,3 +1,4 @@
+import { StationDetail, wornStone } from '../rendering/StationDetail';
 import { CANE, canTake, hasOfferings, isGuardian } from '../systems/ValleyRitual';
 import { buildGallery, drawCane } from '../rendering/DeepGallery';
 import Phaser from 'phaser';
@@ -162,6 +163,7 @@ export class GameScene extends Phaser.Scene {
   private world!: PhysicsWorld;
 
   // Rendering pipeline
+  private vista!: StationDetail;
   private parallax!: ParallaxSystem;
   private waterRenderer!: WaterCrossSectionRenderer;
   private lighting!: LightingOverlay;
@@ -177,6 +179,7 @@ export class GameScene extends Phaser.Scene {
   private playerFSM!: PlayerFSM;
 
   // Player runtime state (origin: bottom-center feet)
+  private playerBloom!: Phaser.GameObjects.Image;
   private playerSprite!: Phaser.GameObjects.Sprite;
   private parryFlashSprite!: Phaser.GameObjects.Sprite;
   private playerX = 120;
@@ -410,6 +413,7 @@ export class GameScene extends Phaser.Scene {
     this.combat.setDamageMultiplier(1 + (save.player.damageUpgrades ?? 0) * 0.1);
 
     // 1. Rendering subsystems
+    this.vista=new StationDetail(this);
     this.parallax = new ParallaxSystem(this, Math.max(vw, 600), vh);
     this.buildWorldGeometryAndProps();
     this.waterRenderer = new WaterCrossSectionRenderer(
@@ -1954,6 +1958,7 @@ export class GameScene extends Phaser.Scene {
     this.openSkyRatio += (targetOpenSky - this.openSkyRatio) * Math.min(1, dtSec * 3.5);
     this.parallax.setOpenSkyVisibility(targetOpenSky ? 1.0 : 0.34);
     this.parallax.update(scrollX, scrollY, dtSec);
+    this.vista.update(this.currentSector,scrollX,scrollY,dtSec);
 
     // 5. Populate reusable frame pools (zero per-frame heap allocations)
     this.activeLights.length = 0;
@@ -2175,6 +2180,9 @@ export class GameScene extends Phaser.Scene {
   private syncPlayerSprite(): void {
     this.playerSprite.setPosition(Math.round(this.playerX), Math.round(this.playerY));
     this.playerSprite.setFlipX(this.playerFSM.getFacing() === -1);
+    this.playerBloom.setPosition(Math.round(this.playerX)+this.playerFSM.getFacing()*5,Math.round(this.playerY)-16)
+      .setVisible(this.lamp.isOn() && this.playerHp>0)
+      .setAlpha(.49+.055*Math.sin(this.time.now*.012)).setScale(.83);
 
     const state = this.playerFSM.getState();
     let animKey: string = ANIM_KEYS.PLAYER_IDLE;
@@ -2260,26 +2268,8 @@ export class GameScene extends Phaser.Scene {
     const ts = this.level.tileSize;
     const save = gameServices.activeSave;
 
-    // 1. Subterranean concrete room backdrops for enclosed sectors
-    const backdrop = this.add.graphics().setDepth(RENDER_DEPTHS.ROOM_BACKDROP);
-    for (const sector of this.level.sectors) {
-      if (sector.openSkyParallax) continue;
-      const rx = sector.bounds.x * ts;
-      const ry = sector.bounds.y * ts;
-      const rw = sector.bounds.w * ts;
-      const rh = sector.bounds.h * ts;
-      backdrop.fillStyle(PALETTE_INT.TUNNEL_SHADOW, 0.72);
-      backdrop.fillRect(rx, ry, rw, rh);
-      // Brutalist ribbed concrete pilasters every 6 tiles + subtle dead/flickering ceiling fluorescent bars
-      backdrop.fillStyle(PALETTE_INT.WET_CONCRETE_DARK, 0.55);
-      for (let px = rx + ts * 2; px < rx + rw - ts; px += ts * 6) {
-        backdrop.fillRect(px, ry, 10, rh);
-        backdrop.fillStyle(0x526470, 0.35);
-        backdrop.fillRect(px + 18, ry + 8, 22, 2);
-        backdrop.fillStyle(PALETTE_INT.WET_CONCRETE_DARK, 0.55);
-      }
-    }
-
+    wornStone(this);
+    const wear=this.add.graphics().setDepth(RENDER_DEPTHS.TILES_SOLID+.05);
     // 2. Solid tiles (batched via TileSprites: top surface row + body fill)
     for (const s of this.level.solids) {
       const px = s.x * ts;
@@ -2293,7 +2283,7 @@ export class GameScene extends Phaser.Scene {
             ? TEXTURE_KEYS.TILE_METAL_TOP
             : s.material === 'wood'
               ? TEXTURE_KEYS.TILE_WOOD_TOP
-              : TEXTURE_KEYS.TILE_CONCRETE_TOP;
+              : 'platform-lip';
       const bodyKey =
         s.material === 'brick'
           ? TEXTURE_KEYS.TILE_BRICK_BODY
@@ -2301,9 +2291,19 @@ export class GameScene extends Phaser.Scene {
             ? TEXTURE_KEYS.TILE_METAL_BODY
             : s.material === 'wood'
               ? TEXTURE_KEYS.TILE_WOOD_BODY
-              : TEXTURE_KEYS.TILE_CONCRETE_BODY;
+              : 'cast-stone';
 
       this.add.tileSprite(px, py, pw, ts, topKey).setOrigin(0, 0).setDepth(RENDER_DEPTHS.TILES_SOLID);
+      // Broken glints on damp, walkable edges. All marks stay inside the collider.
+      if(s.material!=='wood'){
+        for(let i=0;i<pw-10;i+=13){
+          const seed=(i*73+s.x*29+s.y*13)%47;
+          if(seed<14)continue;
+          wear.fillStyle(seed>33?0xbbd9e4:0x293746,.65);
+          wear.fillRect(px+i+1,py,seed%8+2,1);
+          if(seed>36)wear.fillStyle(0x6e8d9e,.6).fillRect(px+i+3,py+2,1,seed%6+1);
+        }
+      }
       if (ph > ts) {
         this.add
           .tileSprite(px, py + ts, pw, ph - ts, bodyKey)
@@ -2643,6 +2643,7 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
+    this.playerBloom=this.add.image(0,0,'sodium').setDepth(RENDER_DEPTHS.PLAYER-1).setBlendMode('ADD').setVisible(false);
     this.playerSprite = this.add
       .sprite(0, 0, TEXTURE_KEYS.PLAYER_SHEET, 0)
       .setOrigin(0.5, 1)
